@@ -1,0 +1,106 @@
+// בדיקות לחישובי הכסף: node --test tests/
+// טוענים את app/core.js כמו בדפדפן (window מדומה), ובודקים את המקרים ששברו בעבר
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const ctx = { window: {}, localStorage: { getItem: () => null, setItem() {} } };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(new URL('../app/core.js', import.meta.url), 'utf8'), ctx);
+const H = ctx.window.Hon;
+const { buildEntry, diffRows } = await import('../collector/journal.mjs');
+
+const state = (bankTx = [], transactions = [], settings = {}) => ({
+  accounts: [{ id: 'osh', name: 'עו"ש', type: 'checking' }], snapshots: [], transactions, bankTx: bankTx.map(t => ({ account: 'osh', pending: false, ...t })),
+  rules: {}, notRecurring: [], yesRecurring: [], excluded: [], goals: [], catBudgets: {}, flowClass: {},
+  settings: Object.assign({}, H.DEFAULT_SETTINGS, settings),
+});
+const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return H.iso(x); };
+
+test('תקופה ו"חיוב": 9 בחודש שייך לתקופה הקודמת, 10 לחדשה; חיוב לפי chargeDate', () => {
+  assert.equal(H.periodKey('2026-10-09'), '2026-09');
+  assert.equal(H.periodKey('2026-10-10'), '2026-10');
+  assert.equal(H.periodKey('2027-01-05'), '2026-12');
+  assert.equal(H.chargeKey({ date: '2026-10-03', chargeDate: '2026-11-10' }), '2026-11');
+  assert.equal(H.chargeKey({ date: '2026-10-21' }), '2026-10');
+});
+
+test('פירעון הלוואה בשני סדרי המילים הוא העברה פנימית, לא הוצאה', () => {
+  const st = state();
+  for (const desc of ['פירעון הלוואה בש"ח', 'הלוואה- פרעון', 'הטבת ריבית בהלוואה']) assert.equal(H.flowClass(st, { desc, amount: -800 }), 'internal', desc);
+  assert.equal(H.flowClass(st, { desc: 'ב.הפועלים-ביט (י)', amount: -50 }), 'expense');
+});
+
+test('משכורת: רק מה שנכנס בין ה־5 ל־10, מאותו מקור שחוזר כל חודש', () => {
+  const start = H.cycleStartOf(H.today()), m = start.slice(0, 7);
+  const tx = [];
+  for (let k = 3; k >= 0; k--) tx.push({ date: `${H.addMonths(m, -k)}-08`, desc: 'זיכוי - משכורת', amount: 10000 + k });
+  tx.push({ date: `${m}-08`, desc: 'זיכוי מידי-אחר', amount: 2400 });           // אותו יום, מקור אחר
+  tx.push({ date: `${H.addMonths(m, -1)}-26`, desc: 'זיכוי - משכורת', amount: 700 }); // אותו מקור, מחוץ לחלון
+  const f = H.cashflow(state(tx));
+  assert.equal(f.salary.desc, 'זיכוי - משכורת');
+  assert.equal(f.incomeActual, 10000);
+});
+
+test('השבועי: מי שמוציא בדיוק בקצב השבועי עד הסוף, נשאר עם המטרה', () => {
+  const start = H.cycleStartOf(H.today()), m = start.slice(0, 7);
+  const tx = [0, 1, 2].map(k => ({ date: `${H.addMonths(m, -k)}-07`, desc: 'משכורת', amount: 12000 }));
+  const f = H.cashflow(state(tx, [], { savingsGoal: 5000 }));
+  const perDay = f.week.allowance / H.daysBetween(f.week.start, f.week.end);
+  const end = f.incomeActual - f.fixedTotal - (f.spentVar - f.week.spent) - perDay * H.daysBetween(f.week.start, f.end);
+  assert.ok(Math.abs(end - 5000) < 0.01, `נשאר ${end}`);
+});
+
+test('טווח עו"ש: החלפה מהתאריך הראשון שהבנק החזיר לא מוחקת יום שלא חזר', () => {
+  const st = state([{ date: '2026-09-22', desc: 'הלוואה- פרעון', amount: -809.5 }, { date: '2026-09-25', desc: 'x', amount: -10 }]);
+  const rows = [{ date: '2026-09-23', desc: 'y', amount: -5 }, { date: '2026-09-25', desc: 'x', amount: -10 }];
+  H.importBankTx(st, 'osh', rows.map(r => r.date).sort()[0], rows);
+  assert.ok(st.bankTx.some(t => t.date === '2026-09-22'), '22.9 נשאר');
+  assert.equal(st.bankTx.filter(t => t.date === '2026-09-25').length, 1);
+});
+
+test('יומן: שם שהשתנה מזוהה כאותה תנועה, ושינוי היתרה מוצלב', () => {
+  const prev = [{ date: '2026-10-20', desc: 'a', amount: -1 }, { date: '2026-10-21', desc: 'הפקדת מזומן לסניף זר', amount: 6400 }];
+  const cur = [{ date: '2026-10-20', desc: 'a', amount: -1 }, { date: '2026-10-21', desc: 'ה.מזומן-ע.שירות 011(י)', amount: 6400 }, { date: '2026-10-21', desc: 'פירעון הלוואה בש"ח', amount: -806.57 }];
+  const d = diffRows(prev, cur, t => t.desc);
+  assert.equal(d.renamed.length, 1);
+  assert.equal(d.added.length, 1);
+  assert.equal(d.gone.length, 0);
+  const mem = { at: 'a', balances: { osh_mizrahi: { value: 1000 } }, bankTx: { osh_mizrahi: { rows: prev } } };
+  const e = buildEntry(mem, { at: 'b', balances: { osh_mizrahi: 193.43 }, bankTx: { osh_mizrahi: { rows: cur } }, errors: {} });
+  assert.ok(e.checks.find(c => c.acc === 'osh_mizrahi').ok, 'היתרה מוסברת בתנועות');
+});
+
+test('טיול גדול: לפי מדינה וקטגוריה, בלי הקבועות שבארץ', () => {
+  const s = { settings: { bigTrip: { from: '2026-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [
+    { date: '2026-12-26', desc: 'משיכת מזומן חו"ל', amount: -320 }, { date: '2026-12-26', desc: 'משכורת', amount: 9000 }],
+    transactions: [
+      { id: 'x1', date: '2026-12-24', merchant: 'GRAB TAXI BANGKOK', amount: 45, currency: 'THB', originalAmount: 500, category: 'travel' },
+      { id: 'x2', date: '2026-12-24', merchant: 'LUB D HOSTEL', amount: 120, currency: 'THB', originalAmount: 1300, category: 'travel' },
+      { id: 'x3', date: '2026-12-25', merchant: '7-ELEVEN', amount: 15, currency: 'THB', originalAmount: 160, category: 'travel' },
+      { id: 'x4', date: '2026-12-25', merchant: 'ביטוח לאומי הוראות ק', amount: 959, currency: 'ILS', category: 'gov' },
+      { id: 'x5', date: '2026-12-20', merchant: 'לפני הטיול', amount: 100, currency: 'ILS', category: 'other' },
+      { id: 'x9', date: '2026-12-25', merchant: 'הוצא מהטיול', amount: 70, currency: 'THB', category: 'travel' },
+      { id: 'x6', date: '2027-01-05', merchant: 'HANOI CAFE', amount: 30, currency: 'VND', originalAmount: 200000, category: 'travel' },
+    ] };
+  // × עובד לפי מפתח קבוע (לא לפי id), כדי שיתאים גם בטלפון שבונה את העסקאות מחדש
+  s.bigTripOut = [H.bigTrip(s).list.find(x => x.name === 'הוצא מהטיול').id];
+  const t = H.bigTrip(s);
+  assert.equal(t.list.length, 5);
+  assert.equal(t.total, 45 + 120 + 15 + 320 + 30);
+  assert.equal(JSON.stringify(t.byCountry.map(c => [c.label, c.total])), JSON.stringify([['בשקלים', 320], ['תאילנד', 180], ['וייטנאם', 30]]));
+  assert.equal(t.byCat.map(c => c.key + ':' + c.total).sort().join(','), 'cash:320,food:45,move:45,stay:120');
+});
+
+test('טיול גדול: החזר מקזז, ועסקה בלי מילה מוכרת היא "אחר" ולא תחבורה', () => {
+  const s = { settings: { bigTrip: { from: '2026-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [
+    { id: 'a', date: '2026-12-24', merchant: '12GO ASIA', amount: 300, currency: 'THB', originalAmount: 3000, category: 'travel' },
+    { id: 'b', date: '2026-12-27', merchant: '12GO ASIA', amount: -300, currency: 'THB', originalAmount: -3000, category: 'travel' },
+    { id: 'c', date: '2026-12-25', merchant: 'UNIQLO C FESTIVAL', amount: 200, currency: 'THB', originalAmount: 2000, category: 'travel' },
+    { id: 'd', date: '2026-12-25', merchant: '7 11 SUKHUMVIT 12', amount: 20, currency: 'THB', originalAmount: 200, category: 'travel' },
+  ] };
+  const t = H.bigTrip(s);
+  assert.equal(t.total, 220);
+  assert.equal(t.byCat.map(c => c.key + ':' + c.total).sort().join(','), 'food:20,move:0,other:200');
+});

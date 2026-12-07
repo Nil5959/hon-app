@@ -1,0 +1,7 @@
+{
+  "name": "hon-collector",
+  "private": true,
+  "dependencies": {
+    "israeli-bank-scrapers": "6.12.2"
+  }
+}

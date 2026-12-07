@@ -1,0 +1,37 @@
+// סיווג בתי עסק לפי תחילית השם. כלל שקובעים בדשבורד קודם לכאן.
+window.HON_MERCHANT_RULES = {
+  "prefixes": {
+    "airbnb": "travel",
+    "agoda": "travel",
+    "hotel at booking": "travel",
+    "מלון": "travel",
+    "הוטל": "travel",
+    "דלק": "transport",
+    "פז yellow": "transport",
+    "סונול": "transport",
+    "טן ": "transport",
+    "אחוזות החוף": "transport",
+    "אחוזת החוף": "transport",
+    "חניון": "transport",
+    "dott": "transport",
+    "סיטי מרקט": "food",
+    "אי אם פי אם": "food",
+    "סופר יודה": "food",
+    "טיב טעם": "food",
+    "רמי לוי": "food",
+    "סופר אלונית": "food",
+    "סופר פארם": "health",
+    "אייקון": "health",
+    "ארנה": "health",
+    "מקדונלד": "dining",
+    "המלביה": "dining",
+    "אוטלו": "dining",
+    "מיט ג אגררר": "dining",
+    "גלידת": "dining",
+    "זארה": "shopping",
+    "ג אר היינמן": "travel",
+    "העברה ב": "transfers",
+    "ביטוח לאומי": "gov"
+  },
+  "exact": {}
+};
