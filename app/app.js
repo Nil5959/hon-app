@@ -31,7 +31,7 @@
   let sentRules = null;
   function syncUserRules() {
     const S = App.state.settings || {};
-    const payload = JSON.stringify({ rules: App.state.rules || {}, notRecurring: App.state.notRecurring || [], yesRecurring: App.state.yesRecurring || [], catBudgets: App.state.catBudgets || {}, excluded: App.state.excluded || [], goals: (App.state.goals || []).map(g => ({ id: g.id, name: g.name, amount: g.amount, saved: g.saved, date: g.date, done: g.done })), flowClass: App.state.flowClass || {}, savingsTarget: S.savingsTarget || null, savingsGoal: S.savingsGoal || null, salaryDesc: S.salaryDesc || null, profile: S.profile || null, trip: S.trip || null, bigTrip: S.bigTrip || null, bigTripOut: App.state.bigTripOut || [] });
+    const payload = JSON.stringify({ rules: App.state.rules || {}, notRecurring: App.state.notRecurring || [], yesRecurring: App.state.yesRecurring || [], catBudgets: App.state.catBudgets || {}, excluded: App.state.excluded || [], goals: (App.state.goals || []).map(g => ({ id: g.id, name: g.name, amount: g.amount, saved: g.saved, date: g.date, done: g.done })), flowClass: App.state.flowClass || {}, savingsTarget: S.savingsTarget || null, savingsGoal: S.savingsGoal || null, salaryDesc: S.salaryDesc || null, profile: S.profile || null, trip: S.trip || null, bigTrip: S.bigTrip || null, loanPerk: S.loanPerk || null, bigTripOut: App.state.bigTripOut || [] });
     if (payload === sentRules || location.protocol === 'file:') return;
     sentRules = payload;
     fetch('/api/user-rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload }).catch(() => { sentRules = null; });
@@ -551,6 +551,17 @@
       case 'pull-force': startPull(null, false, true); break;
       case 'trip-filter': { const f = App.ui.tripF || {}; App.ui.tripF = f.k === b.dataset.k && f.v === b.dataset.v ? null : { k: b.dataset.k, v: b.dataset.v }; render(); break; }
       case 'trip-clear': App.ui.tripF = null; App.ui.tripQ = ''; render(); break;
+      case 'trip-sure': {   // "כן, מהטיול": לא שואלים שוב, ומהעו"ש נספר
+        const bt = App.state.settings.bigTrip = Object.assign({}, App.state.settings.bigTrip);
+        bt.sure = Object.assign({}, bt.sure, { [b.dataset.id]: 1 }); App.save(); render();
+        App.toast('נספר בטיול', { undo: () => { delete bt.sure[b.dataset.id]; App.save(); render(); } }); break;
+      }
+      case 'trip-leg-add': case 'trip-leg-del': {
+        const bt = App.state.settings.bigTrip = Object.assign({}, App.state.settings.bigTrip), legs = bt.legs = (bt.legs || []).slice().sort((a, c) => a.from.localeCompare(c.from));
+        if (act === 'trip-leg-del') legs.splice(+b.dataset.i, 1);
+        else { const last = legs[legs.length - 1], T = H.bigTrip(App.state); legs.push({ country: last ? 'וייטנאם' : 'תאילנד', from: last && last.to ? (d => (d.setDate(d.getDate() + 1), H.iso(d)))(H.d8(last.to)) : last ? last.from : T.from, to: null }); }
+        App.save(); render(); break;
+      }
       case 'trip-edit': App.openDialog(window.HonViews.tripEdit(b.dataset.id)); break;
       case 'trip-csv': {
         const T = H.bigTrip(App.state), q = x => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`;
@@ -696,6 +707,13 @@
       }).catch(err => App.toast('הטעינה נכשלה: ' + err.message));
       return;
     }
+    if (t.dataset.actChange === 'trip-leg') {
+      const bt = App.state.settings.bigTrip = Object.assign({}, App.state.settings.bigTrip), legs = bt.legs = (bt.legs || []).slice().sort((a, c) => a.from.localeCompare(c.from));
+      const l = legs[+t.dataset.i] = Object.assign({}, legs[+t.dataset.i]);
+      if (t.dataset.f !== 'country' && t.value && t.value < '2020') return;   // באמצע הקלדה
+      l[t.dataset.f] = t.value || (t.dataset.f === 'to' ? null : l[t.dataset.f]);
+      App.save(); render(); return;
+    }
     if (t.dataset.actChange === 'trip-q') { App.ui.tripQ = t.value; render(); return; }
     if (t.dataset.actChange === 'trip-daily' || t.dataset.actChange === 'trip-spread') {
       const S = App.state.settings, bt = S.bigTrip = Object.assign({}, S.bigTrip), n = Math.round(+t.value || 0);
@@ -820,7 +838,7 @@
     if (!u || !u.rules) { App.save(); render(); return; }
     const S = App.state;
     for (const k of ['rules', 'flowClass', 'catBudgets', 'notRecurring', 'yesRecurring', 'excluded', 'goals']) if (u[k]) S[k] = u[k];
-    for (const k of ['savingsTarget', 'savingsGoal', 'salaryDesc', 'profile', 'trip', 'bigTrip']) if (u[k] != null) S.settings[k] = u[k];
+    for (const k of ['savingsTarget', 'savingsGoal', 'salaryDesc', 'profile', 'trip', 'bigTrip', 'loanPerk']) if (u[k] != null) S.settings[k] = u[k];
     if (u.bigTripOut) S.bigTripOut = u.bigTripOut;
     await fillDaysFromPulls();
     App.save(); render();

@@ -172,3 +172,36 @@ test('טיול: מדינה שבחרת גוברת על מה שנקבע מראש',
   assert.equal(t.countryOf(t.list[0]), 'כללי');
   assert.equal(t.byCountry.map(c => c.label).join(), 'כללי');
 });
+
+test('טיול: מסלול, שאלות, וביט מהעו"ש רק אחרי "כן"', () => {
+  const s = { settings: { bigTrip: { from: '2031-03-22', legs: [{ country: 'תאילנד', from: '2031-03-22', to: '2031-03-31' }, { country: 'וייטנאם', from: '2031-04-01' }] } },
+    rules: {}, yesRecurring: [], bigTripOut: [], transactions: [
+      { id: 'a', date: '2031-04-02', merchant: 'AGODA', amount: 300, currency: 'ILS', category: 'travel' },
+      { id: 'b', date: '2031-03-25', merchant: 'משהו בארץ', amount: 80, currency: 'ILS', category: 'other' }],
+    bankTx: [{ date: '2031-03-26', desc: 'העברה בביט', amount: -150 }] };
+  let t = H.bigTrip(s, '2031-04-03');
+  assert.equal(t.countryOf(t.list.find(x => x.name === 'AGODA')), 'וייטנאם');
+  assert.equal(t.countryOf(t.list.find(x => x.name === 'משהו בארץ')), 'תאילנד');
+  assert.equal(t.ask.length, 2);
+  assert.equal(t.total, 380);
+  assert.equal(t.legs[0].planned, 10);
+  assert.equal(t.legs[1].been, 3);
+  const bit = t.ask.find(x => x.src === 'bank');
+  s.settings.bigTrip.sure = { [bit.id]: 1 };
+  t = H.bigTrip(s, '2031-04-03');
+  assert.equal(t.total, 530);
+  assert.equal(t.ask.length, 1);
+});
+
+test('הטבה בהלוואה: רק שקלים בכרטיס של הבנק, בחודש הזה', () => {
+  const s = { settings: { loanPerk: { card: 'bank_card', min: 2000 } }, bankTx: [], transactions: [
+    { date: '2031-03-02', merchant: 'א', amount: 1500, card: 'bank_card' },
+    { date: '2031-03-05', merchant: 'ב', amount: 900, card: 'bank_card', currency: 'THB' },
+    { date: '2031-03-06', merchant: 'ג', amount: 400, card: 'other_card' },
+    { date: '2031-02-27', merchant: 'ד', amount: 700, card: 'bank_card' }] };
+  const p = H.loanPerk(s, '2031-03-20');
+  assert.equal(p.spent, 1500);
+  assert.equal(p.left, 500);
+  assert.equal(p.done, false);
+  assert.equal(p.daysLeft, 11);
+});

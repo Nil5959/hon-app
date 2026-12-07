@@ -925,6 +925,41 @@
         <div><span class="muted small">מאז היציאה</span><b class="num ${b.balance < 0 ? 'neg' : 'pos'}">${b.balance < 0 ? 'מעל ב־' : 'חסכת '}${moneyTxt(Math.abs(b.balance))}</b></div></div>${pre}${set}</div>`;
   }
   // משיכות מזומן: כל כמה ימים מושכים, ומתי הייתה האחרונה
+  // הטבת הריבית בהלוואה: כמה הוצאת החודש בכרטיס של הבנק (בשקלים), מתוך 2,000
+  function perkCard(st, short) {
+    const P = H.loanPerk(st);
+    if (!P) return '';
+    const a = (st.accounts || []).find(a => a.id === P.card), name = a ? a.name : 'הכרטיס של הבנק', pct = Math.min(100, Math.round(P.spent / P.min * 100));
+    const body = `<div class="perk-h"><b class="num">${moneyTxt(Math.round(P.spent))}</b><span class="muted"> מתוך ${moneyTxt(P.min)}</span></div>
+      <div class="trip-bar"><i style="width:${Math.max(2, pct)}%"></i></div>
+      <p class="small ${P.done ? 'pos' : ''}">${P.done ? '✓ עברת את ה־2,000 החודש' : `חסר ${moneyTxt(Math.ceil(P.left))} עד סוף החודש (עוד ${P.daysLeft} ימים)`}</p>
+      ${short ? '' : `<p class="small muted">נספר רק בשקלים, ב${esc(name)}. קנייה בחו"ל במטבע זר לא נספרת. ${P.salaryOk ? 'משכורת החודש נכנסה ✓' : 'משכורת החודש עוד לא נכנסה (גם היא תנאי: 7,000 נטו ומעלה)'}</p>`}`;
+    return card(`הטבה בהלוואה ${info('כדי לקבל את ההחזר על הריבית בהלוואה במזרחי: משכורת של 7,000 נטו ומעלה, וגם 2,000 ₪ בחודש באשראי של הבנק (או 8 פעולות בחשבון). לא ידוע אם הבנק סופר לפי חודש קלנדרי, אז עדיף לעבור את ה־2,000 בכל חודש.')}`, body);
+  }
+
+  // המסלול: איזו מדינה מתי. הוצאה בשקלים או בדולרים נכנסת למדינה שהיית בה באותו יום
+  function tripLegs(T) {
+    const opts = sel => Object.keys(T.flags).map(n => `<option value="${esc(n)}"${n === sel ? ' selected' : ''}>${T.flags[n]} ${esc(n)}</option>`).join('');
+    const rows = T.legs.map((l, i) => `<li class="leg${l.now ? ' now' : ''}">
+      <div class="leg-h"><b>${l.flag} ${esc(l.country)}</b>${l.now ? '<span class="chip on">עכשיו</span>' : ''}<span class="num">${moneyTxt(Math.round(l.spent))}</span></div>
+      <p class="small muted">${fmt.dayShort(l.from)}${l.to ? ` עד ${fmt.dayShort(l.to)}` : ''}${l.planned ? ` · ${l.planned} ימים` : ''}${l.been && l.planned ? ` (עברו ${Math.min(l.been, l.planned)})` : ''}${l.perDay ? ` · ${moneyTxt(l.perDay)} ליום` : ''}</p>
+      <details class="leg-edit"><summary class="small">לשנות</summary>
+        <div class="leg-form"><label class="field">מדינה<select class="inp boxed" data-act-change="trip-leg" data-i="${i}" data-f="country">${opts(l.country)}</select></label>
+        <label class="field">מתאריך<input type="date" class="inp boxed" data-act-change="trip-leg" data-i="${i}" data-f="from" value="${l.from}"></label>
+        <label class="field">עד<input type="date" class="inp boxed" data-act-change="trip-leg" data-i="${i}" data-f="to" value="${l.to || ''}"></label>
+        <button class="btn small quiet" data-act="trip-leg-del" data-i="${i}">למחוק את ${esc(l.country)}</button></div></details></li>`).join('');
+    return card('המסלול', `${T.legs.length ? `<ul class="legs">${rows}</ul>` : '<p class="muted small">איזו מדינה מתי. כך הוצאה בשקלים (למשל הזמנה באתר) נכנסת למדינה שהיית בה באותו יום, ורואים כמה ימים וכמה כסף בכל מדינה.</p>'}
+      <button class="btn small" data-act="trip-leg-add">הוספת מדינה</button>`);
+  }
+
+  // "לא בטוח אם שייך": שאלה אחת על כל הוצאה, עד שעונים
+  function tripAsk(T) {
+    if (!T.ask.length) return '';
+    const l = T.ask.slice(0, 3);
+    return card(`זה מהטיול? <span class="count">${T.ask.length}</span>`, `<ul class="ask">${l.map(x => `<li><div><b>${esc(x.name)}</b><span class="sub">${fmt.dayShort(x.date)} · ${moneyTxt(x.amount)} · ${x.src === 'bank' ? 'מהעו״ש' : 'באשראי, בשקלים'} · ${x.counted ? 'כרגע נספר' : 'כרגע לא נספר'}</span></div>
+      <div class="btn-row"><button class="btn small primary" data-act="trip-sure" data-id="${esc(x.id)}">כן, מהטיול</button><button class="btn small quiet" data-act="trip-out" data-id="${esc(x.id)}">לא קשור</button></div></li>`).join('')}</ul>`);
+  }
+
   function tripCash(c) {
     if (!c) return '';
     const head = `${c.count} משיכות · ${moneyTxt(Math.round(c.total))}${c.every ? ` · בממוצע כל ${c.every} ימים` : ''} · האחרונה ${c.lastAgo ? `לפני ${c.lastAgo} ימים` : 'היום'}`;
@@ -939,7 +974,7 @@
     const dates = `<div class="trip-dates small muted"><label>מתאריך <input type="date" class="inp small" data-act-change="trip-from" value="${T.from}"></label>
       <label>עד <input type="date" class="inp small" data-act-change="trip-to" value="${T.to || ''}" aria-label="תאריך חזרה (אפשר להשאיר ריק)"></label></div>`;
     const head = `<div class="page-h"><div><h1>טיול גדול</h1><p class="muted">${T.started ? `מ־${fmt.dayShort(T.from)}${T.to ? ` עד ${fmt.dayShort(T.to)}` : ''}` : `יוצאים ב־${fmt.dayShort(T.from)}, עוד ${T.daysLeft} ימים`}</p></div>${dates}</div>`;
-    if (!T.list.length) return head + card('', `${tripBudget(T)}<div class="empty-state"><h2>${T.started ? 'עוד אין הוצאות מהטיול' : 'הטיול עוד לא התחיל'}</h2><p class="muted">כל הוצאה באשראי מתאריך היציאה תופיע כאן, לפי מדינה ולפי מה קנית. הוצאות קבועות שממשיכות בארץ (ביטוח לאומי, ביטוחים, חשבונות, מנויים) לא נספרות. אפשר כבר עכשיו לקבוע תקציב ליום.</p></div>`);
+    if (!T.list.length) return head + card('', `${tripBudget(T)}<div class="empty-state"><h2>${T.started ? 'עוד אין הוצאות מהטיול' : 'הטיול עוד לא התחיל'}</h2><p class="muted">כל הוצאה באשראי מתאריך היציאה תופיע כאן, לפי מדינה ולפי מה קנית. הוצאות קבועות שממשיכות בארץ (ביטוח לאומי, ביטוחים, חשבונות, מנויים) לא נספרות. אפשר כבר עכשיו לקבוע תקציב ליום.</p></div>`) + perkCard(st) + tripLegs(T);
     // גרף יומי: 30 הימים האחרונים של הטיול, עם קו התקציב
     const days = T.byDay.slice(-30);
     if (days.length > 1) mount(() => C.columns(document.getElementById('ch-trip'), days.map(d => ({ label: d.date.slice(8) + '.' + d.date.slice(5, 7), segs: [{ value: d.amount, color: T.budget && d.amount > T.budget.daily ? 'var(--neg)' : 'var(--accent)', tip: `${fmt.dayShort(d.date)}: ${moneyTxt(Math.round(d.amount))}` }] })),
@@ -958,7 +993,10 @@
     const rows = groups.filter(g => g[1].length).map(([h, l]) => `<tr class="head"><td colspan="2">${h}</td><td class="amt num">${moneyTxt(Math.round(l.reduce((a, x) => a + x.amount, 0)))}</td><td></td></tr>${l.map(row).join('')}`).join('');
     const filterChip = f.k ? `<button class="chip on" data-act="trip-filter" data-k="${f.k}" data-v="${esc(f.v)}">${esc(f.k === 'cat' ? T.catLabel(f.v) : f.v)} ✕</button>` : '';
     return head + `
+      ${tripAsk(T)}
       ${card('', tripBudget(T))}
+      ${perkCard(st)}
+      ${tripLegs(T)}
       ${tripCash(T.cash)}
       ${days.length > 1 ? card('כל יום', `<div id="ch-trip" class="chart-host" style="min-height:200px"></div>`) : ''}
       <div class="grid two">${card('לפי מדינה', tripRows(T.byCountry, T.total, 'country'))}${card('על מה', tripRows(T.byCat, T.total, 'cat'))}</div>

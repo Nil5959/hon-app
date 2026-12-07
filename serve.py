@@ -177,6 +177,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                  'daily': bt.get('daily') if isinstance(bt.get('daily'), (int, float)) and 0 < bt.get('daily') < 100_000 else None,
                                  'spread': {str(k)[:200]: int(v) for k, v in list((bt.get('spread') if isinstance(bt.get('spread'), dict) else {}).items())[:2000] if isinstance(v, (int, float)) and 1 < v <= 60},
                                  'notes': {str(k)[:200]: str(v)[:200] for k, v in list((bt.get('notes') if isinstance(bt.get('notes'), dict) else {}).items())[:2000]},
+                                 # המסלול (איזו מדינה מתי), והוצאות שאמרת שהן מהטיול
+                                 'legs': [{'country': str(l.get('country'))[:40], 'from': str(l.get('from'))[:10], 'to': str(l.get('to'))[:10] if l.get('to') else None}
+                                          for l in (bt.get('legs') if isinstance(bt.get('legs'), list) else [])[:50] if isinstance(l, dict) and l.get('country') and l.get('from')],
+                                 'sure': {str(k)[:200]: 1 for k, v in list((bt.get('sure') if isinstance(bt.get('sure'), dict) else {}).items())[:2000] if v},
                                  # מדינה וקטגוריה שבחרת להוצאה
                                  'country': {str(k)[:200]: str(v)[:40] for k, v in list((bt.get('country') if isinstance(bt.get('country'), dict) else {}).items())[:2000] if v},
                                  'cat': {str(k)[:200]: str(v)[:20] for k, v in list((bt.get('cat') if isinstance(bt.get('cat'), dict) else {}).items())[:2000] if v},
@@ -189,6 +193,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                              'match': str(m.get('match') or '')[:60] or None, 'txId': str(m.get('txId') or '')[:200] or None, 'paid': m.get('paid') is True, 'note': str(m.get('note') or '')[:200],
                                              'spread': int(m.get('spread')) if isinstance(m.get('spread'), (int, float)) and 1 <= m.get('spread') <= 60 else 1}
                                             for m in (bt.get('manual') if isinstance(bt.get('manual'), list) else [])[:200] if isinstance(m, dict) and m.get('id')]} if isinstance(bt := data.get('bigTrip'), dict) else None,
+                     # תנאי ההטבה בהלוואה: באיזה כרטיס, וכמה בחודש
+                     'loanPerk': {'card': str(lp.get('card'))[:60], 'min': lp.get('min') if isinstance(lp.get('min'), (int, float)) and 0 < lp.get('min') < 100_000 else 2000} if isinstance(lp := data.get('loanPerk'), dict) and lp.get('card') else None,
                      'bigTripOut': [str(k)[:200] for k in (data.get('bigTripOut') if isinstance(data.get('bigTripOut'), list) else [])[:2000]]}
             with open(os.path.join(SUPPORT, 'user-rules.json'), 'w', encoding='utf-8') as f:
                 json.dump(clean, f, ensure_ascii=False)

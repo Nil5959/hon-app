@@ -788,3 +788,16 @@ h1 .info { width: 20px; height: 20px; font-size: 12px; }
   .trip-ledger tr.head { display: flex; justify-content: space-between; }
   .trip-act .btn { min-height: 40px; min-width: 64px; }
 }
+/* המסלול, "זה מהטיול?", הטבה בהלוואה */
+.legs, .ask { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.leg { padding: 10px 12px; border-radius: 12px; background: var(--field); }
+.leg.now { outline: 2px solid var(--accent); }
+.leg-h { display: flex; align-items: center; gap: 8px; }
+.leg-h .num { margin-inline-start: auto; font-weight: 600; }
+.leg p { margin: 4px 0 0; }
+.leg-edit summary { cursor: pointer; color: var(--accent); margin-top: 6px; min-height: 32px; display: flex; align-items: center; }
+.leg-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; align-items: end; }
+.ask li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ask li:last-child { border-bottom: 0; }
+.ask .sub { display: block; }
+.perk-h { font-size: 22px; margin-bottom: 6px; }

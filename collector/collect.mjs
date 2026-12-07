@@ -511,7 +511,17 @@ async function generic(browser, out, siteId) {
   });
   let page;
   const r = await scraper.scrape(Object.fromEntries(site.fields.map(([f]) => [f, keychain('hon.' + siteId, f)])));
-  if (!r.success) throw new Error(`${r.errorType}${r.errorMessage ? ': ' + r.errorMessage : ''}`);
+  if (!r.success) {
+    // מקס: שומרים צילום של הדף שבו נתקע, כדי לראות מה השתנה באתר
+    if (page) {
+      const txt = await page.evaluate(() => document.body.innerText.slice(0, 3000)).catch(() => '');
+      await page.screenshot({ path: path.join(SUPPORT, `debug-${siteId}.png`), fullPage: true }).catch(() => {});
+      fs.writeFileSync(path.join(SUPPORT, `debug-${siteId}.txt`), page.url() + '\n' + txt);
+      // מקס (Radware) חוסם דפדפן אוטומטי: לא עוקפים. blocked = לא מנסים שוב היום, כדי לא להחמיר
+      if (/you are a bot|botmanager/i.test(txt + page.url())) throw new Error(`${site.name} חסמו זמנית את המשיכה האוטומטית (זיהוי בוטים). הנתונים הקודמים נשארים, וננסה שוב מחר.`);
+    }
+    throw new Error(`${r.errorType}${r.errorMessage ? ': ' + r.errorMessage : ''}`);
+  }
   // הספרייה בונה את הכרטיסים מהעסקאות, אז כרטיס חדש בלי עסקאות לא מופיע. מקס: משלימים מרשימת הכרטיסים בדף הבית
   if (siteId === 'max' && page) {
     const home = await page.evaluate(() => fetch('https://www.max.co.il/api/registered/getHomePageData', { credentials: 'include' }).then(x => x.json())).catch(() => null);

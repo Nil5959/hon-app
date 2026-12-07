@@ -943,15 +943,27 @@
       if (!inRange(b.date) || !(b.amount < 0) || out.has(id) || !/משיכ|כספומט|ATM/i.test(b.desc || '') || !/חו"ל|חו״ל|מט"ח/.test(b.desc || '')) continue;
       list.push({ id, date: b.date, name: b.desc, amount: -b.amount, cur: 'ILS', cat: 'cash', src: 'bank' });
     }
+    // ביט והעברות מהעו"ש בזמן הטיול: אולי לחבר על הטיול, אולי משהו בארץ. נספר רק אם אמרת "שייך" (sure), אחרת שואלים
+    const sure = cfg.sure || {}, bankAsk = [];
+    for (const b of state.bankTx || []) {
+      const id = bankTxId(b);
+      if (!inRange(b.date) || !(b.amount < 0) || out.has(id) || !/ביט|\bbit\b|פייבוקס|paybox|העברה/i.test(b.desc || '') || FLOW_INTERNAL.test(b.desc || '')) continue;
+      const x = { id, date: b.date, name: b.desc, amount: -b.amount, cur: 'ILS', cat: 'other', src: 'bank' };
+      if (sure[id]) list.push(x); else bankAsk.push(x);
+    }
     list.sort((a, b) => b.date.localeCompare(a.date));
     const total = sum(list.map(x => x.amount));
     const started = now >= from, end = to && to < now ? to : now;
     const days = started ? Math.max(0, daysBetween(from, end) + 1) : 0;
     // כמו "כמה בזבזתי": פתק לכל הוצאה, ופריסה של הוצאה על כמה ימים (לינה, השכרת רכב), כדי שהיום שבו שילמת לא ייראה כמו פיצוץ
     const spread = cfg.spread || {}, notes = cfg.notes || {}, cmap = cfg.country || {}, kmap = cfg.cat || {};
+    // המסלול: legs = [{country, from, to}] (to ריק = עד שנקבע)
+    const legs = (cfg.legs || []).filter(l => l && l.country && l.from).sort((a, b) => a.from.localeCompare(b.from));
+    const legOf = d => legs.find(l => d >= l.from && (!l.to || d <= l.to));
     const byDate = {}, plus = (d, n) => { const x = d8(d); x.setDate(x.getDate() + n); return iso(x); };   // בלי 864e5: שעון קיץ מזיז יום
     for (const x of list) {
       if (cmap[x.id]) x.country = cmap[x.id];   // מדינה שבחרת להוצאה (גובר על המטבע)
+      else if (!x.country && (!COUNTRY[x.cur] || x.cur === 'ILS' || x.cur === 'USD')) { const l = legOf(x.date); if (l) x.country = l.country; }
       if (kmap[x.id]) x.cat = kmap[x.id];
       x.note = notes[x.id] || x.defNote || ''; x.spread = Math.max(1, Math.min(60, +spread[x.id] || +x.defSpread || 1));
       for (let i = 0; i < x.spread; i++) { const d = plus(x.date, i); byDate[d] = (byDate[d] || 0) + x.amount / x.spread; }
@@ -978,15 +990,39 @@
     const gaps = atm.slice(1).map((x, i) => daysBetween(atm[i].date, x.date));
     const cash = atm.length ? { count: atm.length, total: sum(atm.map(x => x.amount)), every: gaps.length ? Math.round(sum(gaps) / gaps.length) : null,
       lastAgo: daysBetween(atm[atm.length - 1].date, now), list: atm.map((x, i) => Object.assign({}, x, { gap: i ? gaps[i - 1] : null })).reverse() } : null;
-    return { cash, extra, prepaidTxt, from, to, started, prepaid: sum(before.map(x => x.amount)), pending: sum(pending.map(x => x.amount)), daysLeft: started ? 0 : daysBetween(now, from), days, total, perDay: days ? Math.round(spentToDate / days) : 0, list, byDay, budget,
+    // לא בטוח אם שייך: עסקה בשקלים מבית עסק שלא נראה כמו טיול, בזמן הטיול. נספרת, אבל שואלים (עד שעונים)
+    const ask = list.filter(x => x.src === 'card' && x.cur === 'ILS' && x.cat === 'other' && inRange(x.date) && !sure[x.id] && !x.defNote && !cmap[x.id] && !kmap[x.id])
+      .map(x => Object.assign({}, x, { counted: true })).concat(bankAsk.map(x => Object.assign({}, x, { counted: false })))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const legRows = legs.map(l => {
+      const end = l.to || to || null, upto = end && end < now ? end : now;
+      const planned = end ? daysBetween(l.from, end) + 1 : null, been = now >= l.from ? Math.max(0, daysBetween(l.from, upto) + 1) : 0;
+      const spent = sum(list.filter(x => countryOf(x) === l.country).map(x => x.amount));
+      return { country: l.country, flag: FLAG[l.country] || '', from: l.from, to: end, planned, been, spent, perDay: been ? Math.round(spent / been) : 0,
+        now: now >= l.from && (!end || now <= end), next: now < l.from };
+    });
+    return { ask, legs: legRows, cash, extra, prepaidTxt, from, to, started, prepaid: sum(before.map(x => x.amount)), pending: sum(pending.map(x => x.amount)), daysLeft: started ? 0 : daysBetween(now, from), days, total, perDay: days ? Math.round(spentToDate / days) : 0, list, byDay, budget,
       byCountry: group(countryOf).map(g => Object.assign(g, { label: g.key, flag: FLAG[g.key] || '' })),
       flagOf: x => FLAG[countryOf(x)] || '',
       byCat: group(x => x.cat).map(g => Object.assign(g, { label: TRIP_LABEL[g.key] || g.key })),
       countryOf, catLabel: k => TRIP_LABEL[k] || k, flags: FLAG, cats: TRIP_LABEL };
   }
 
+  // הטבת הריבית בהלוואה במזרחי: משכורת מ־7,000 נטו, וגם 2,000 ₪ בחודש בשקלים בכרטיס של הבנק (או 8 פעולות).
+  // settings.loanPerk = {card: מזהה הכרטיס, min: 2000}. לא ידוע אם הבנק בודק לפי חודש קלנדרי: סופרים לפי תאריך הקנייה בחודש
+  function loanPerk(state, now = today()) {
+    const cfg = state.settings.loanPerk;
+    if (!cfg || !cfg.card) return null;
+    const mk = now.slice(0, 7), min = +cfg.min || 2000;
+    const spent = Math.max(0, Math.round(sum(state.transactions.filter(t => t.card === cfg.card && t.date.slice(0, 7) === mk && (!t.currency || t.currency === 'ILS')).map(t => t.amount)) * 100) / 100);   // החזר יכול להוריד מתחת ל־0
+    const sd = salaryDesc(state), sal = sd ? (state.bankTx || []).filter(b => b.desc.trim() === sd && b.date.slice(0, 7) === mk && b.amount > 0).reduce((a, b) => a + b.amount, 0) : 0;
+    const dim = daysInMonth(mk);
+    return { month: mk, card: cfg.card, min, spent, left: Math.max(0, Math.round((min - spent) * 100) / 100), done: spent >= min,
+      salary: sal, salaryOk: sal >= 7000, daysLeft: dim - +now.slice(8, 10) };
+  }
+
   window.Hon = {
-    KEY, TYPES, GROUPS, CATEGORIES, CAT, DEFAULT_SETTINGS, bigTrip,
+    KEY, TYPES, GROUPS, CATEGORIES, CAT, DEFAULT_SETTINGS, bigTrip, loanPerk,
     load, persist, migrate, makeCalc,
     nf, nf2, moneyTxt, pctTxt, compact, d8, iso, today, monthKey, daysBetween, daysInMonth, addMonths, fmt,
     esc, uid, sum, median, parseNum, at, ago, ahead,
