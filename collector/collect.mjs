@@ -501,6 +501,12 @@ async function migdal(browser, out) {
 // כל בנק או חברת אשראי שהספרייה מכירה ושאין לו קוד משלו: אותה דרך לכולם
 async function generic(browser, out, siteId) {
   const site = SITES[siteId], card = site.kind === 'card';
+  // --max-file (וכל כרטיס): העסקאות כבר נקראו מהאתר בדפדפן שהמשתמש נכנס אליו בעצמו (כשהאתר חוסם את הכניסה האוטומטית)
+  if (card && args.includes(`--${siteId}-file`)) {
+    const accounts = JSON.parse(fs.readFileSync(args[args.indexOf(`--${siteId}-file`) + 1], 'utf8'));
+    step(site.name, `מהדפדפן שלך. ${accounts.length} כרטיסים`);
+    return takeCards(out, siteId, accounts);
+  }
   step(site.name, 'מתחבר…');
   const scraper = createScraper({
     companyId: siteId, browser, skipCloseBrowser: true,
