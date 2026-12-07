@@ -19,11 +19,11 @@ const state = (bankTx = [], transactions = [], settings = {}) => ({
 const addDays = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return H.iso(x); };
 
 test('תקופה ו"חיוב": 9 בחודש שייך לתקופה הקודמת, 10 לחדשה; חיוב לפי chargeDate', () => {
-  assert.equal(H.periodKey('2026-10-09'), '2026-09');
-  assert.equal(H.periodKey('2026-10-10'), '2026-10');
-  assert.equal(H.periodKey('2027-01-05'), '2026-12');
-  assert.equal(H.chargeKey({ date: '2026-10-03', chargeDate: '2026-11-10' }), '2026-11');
-  assert.equal(H.chargeKey({ date: '2026-10-21' }), '2026-10');
+  assert.equal(H.periodKey('2030-10-09'), '2030-09');
+  assert.equal(H.periodKey('2030-10-10'), '2030-10');
+  assert.equal(H.periodKey('2031-01-05'), '2030-12');
+  assert.equal(H.chargeKey({ date: '2030-10-03', chargeDate: '2030-11-10' }), '2030-11');
+  assert.equal(H.chargeKey({ date: '2030-10-21' }), '2030-10');
 });
 
 test('פירעון הלוואה בשני סדרי המילים הוא העברה פנימית, לא הוצאה', () => {
@@ -53,16 +53,16 @@ test('השבועי: מי שמוציא בדיוק בקצב השבועי עד הס
 });
 
 test('טווח עו"ש: החלפה מהתאריך הראשון שהבנק החזיר לא מוחקת יום שלא חזר', () => {
-  const st = state([{ date: '2026-09-22', desc: 'הלוואה- פרעון', amount: -809.5 }, { date: '2026-09-25', desc: 'x', amount: -10 }]);
-  const rows = [{ date: '2026-09-23', desc: 'y', amount: -5 }, { date: '2026-09-25', desc: 'x', amount: -10 }];
+  const st = state([{ date: '2030-09-22', desc: 'הלוואה- פרעון', amount: -809.5 }, { date: '2030-09-25', desc: 'x', amount: -10 }]);
+  const rows = [{ date: '2030-09-23', desc: 'y', amount: -5 }, { date: '2030-09-25', desc: 'x', amount: -10 }];
   H.importBankTx(st, 'osh', rows.map(r => r.date).sort()[0], rows);
-  assert.ok(st.bankTx.some(t => t.date === '2026-09-22'), '22.9 נשאר');
-  assert.equal(st.bankTx.filter(t => t.date === '2026-09-25').length, 1);
+  assert.ok(st.bankTx.some(t => t.date === '2030-09-22'), '22.9 נשאר');
+  assert.equal(st.bankTx.filter(t => t.date === '2030-09-25').length, 1);
 });
 
 test('יומן: שם שהשתנה מזוהה כאותה תנועה, ושינוי היתרה מוצלב', () => {
-  const prev = [{ date: '2026-10-20', desc: 'a', amount: -1 }, { date: '2026-10-21', desc: 'הפקדת מזומן לסניף זר', amount: 6400 }];
-  const cur = [{ date: '2026-10-20', desc: 'a', amount: -1 }, { date: '2026-10-21', desc: 'ה.מזומן-ע.שירות 011(י)', amount: 6400 }, { date: '2026-10-21', desc: 'פירעון הלוואה בש"ח', amount: -806.57 }];
+  const prev = [{ date: '2030-10-20', desc: 'a', amount: -1 }, { date: '2030-10-21', desc: 'הפקדת מזומן לסניף זר', amount: 6400 }];
+  const cur = [{ date: '2030-10-20', desc: 'a', amount: -1 }, { date: '2030-10-21', desc: 'ה.מזומן-ע.שירות 011(י)', amount: 6400 }, { date: '2030-10-21', desc: 'פירעון הלוואה בש"ח', amount: -806.57 }];
   const d = diffRows(prev, cur, t => t.desc);
   assert.equal(d.renamed.length, 1);
   assert.equal(d.added.length, 1);
@@ -73,16 +73,16 @@ test('יומן: שם שהשתנה מזוהה כאותה תנועה, ושינוי
 });
 
 test('טיול גדול: לפי מדינה וקטגוריה, בלי הקבועות שבארץ', () => {
-  const s = { settings: { bigTrip: { from: '2026-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [
-    { date: '2026-12-26', desc: 'משיכת מזומן חו"ל', amount: -320 }, { date: '2026-12-26', desc: 'משכורת', amount: 9000 }],
+  const s = { settings: { bigTrip: { from: '2030-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [
+    { date: '2030-12-26', desc: 'משיכת מזומן חו"ל', amount: -320 }, { date: '2030-12-26', desc: 'משכורת', amount: 9000 }],
     transactions: [
-      { id: 'x1', date: '2026-12-24', merchant: 'GRAB TAXI BANGKOK', amount: 45, currency: 'THB', originalAmount: 500, category: 'travel' },
-      { id: 'x2', date: '2026-12-24', merchant: 'LUB D HOSTEL', amount: 120, currency: 'THB', originalAmount: 1300, category: 'travel' },
-      { id: 'x3', date: '2026-12-25', merchant: '7-ELEVEN', amount: 15, currency: 'THB', originalAmount: 160, category: 'travel' },
-      { id: 'x4', date: '2026-12-25', merchant: 'ביטוח לאומי הוראות ק', amount: 959, currency: 'ILS', category: 'gov' },
-      { id: 'x5', date: '2026-12-20', merchant: 'לפני הטיול', amount: 100, currency: 'ILS', category: 'other' },
-      { id: 'x9', date: '2026-12-25', merchant: 'הוצא מהטיול', amount: 70, currency: 'THB', category: 'travel' },
-      { id: 'x6', date: '2027-01-05', merchant: 'HANOI CAFE', amount: 30, currency: 'VND', originalAmount: 200000, category: 'travel' },
+      { id: 'x1', date: '2030-12-24', merchant: 'GRAB TAXI BANGKOK', amount: 45, currency: 'THB', originalAmount: 500, category: 'travel' },
+      { id: 'x2', date: '2030-12-24', merchant: 'LUB D HOSTEL', amount: 120, currency: 'THB', originalAmount: 1300, category: 'travel' },
+      { id: 'x3', date: '2030-12-25', merchant: '7-ELEVEN', amount: 15, currency: 'THB', originalAmount: 160, category: 'travel' },
+      { id: 'x4', date: '2030-12-25', merchant: 'ביטוח לאומי הוראות ק', amount: 959, currency: 'ILS', category: 'gov' },
+      { id: 'x5', date: '2030-12-20', merchant: 'לפני הטיול', amount: 100, currency: 'ILS', category: 'other' },
+      { id: 'x9', date: '2030-12-25', merchant: 'הוצא מהטיול', amount: 70, currency: 'THB', category: 'travel' },
+      { id: 'x6', date: '2031-01-05', merchant: 'HANOI CAFE', amount: 30, currency: 'VND', originalAmount: 200000, category: 'travel' },
     ] };
   // × עובד לפי מפתח קבוע (לא לפי id), כדי שיתאים גם בטלפון שבונה את העסקאות מחדש
   s.bigTripOut = [H.bigTrip(s).list.find(x => x.name === 'הוצא מהטיול').id];
@@ -94,13 +94,81 @@ test('טיול גדול: לפי מדינה וקטגוריה, בלי הקבועו
 });
 
 test('טיול גדול: החזר מקזז, ועסקה בלי מילה מוכרת היא "אחר" ולא תחבורה', () => {
-  const s = { settings: { bigTrip: { from: '2026-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [
-    { id: 'a', date: '2026-12-24', merchant: '12GO ASIA', amount: 300, currency: 'THB', originalAmount: 3000, category: 'travel' },
-    { id: 'b', date: '2026-12-27', merchant: '12GO ASIA', amount: -300, currency: 'THB', originalAmount: -3000, category: 'travel' },
-    { id: 'c', date: '2026-12-25', merchant: 'UNIQLO C FESTIVAL', amount: 200, currency: 'THB', originalAmount: 2000, category: 'travel' },
-    { id: 'd', date: '2026-12-25', merchant: '7 11 SUKHUMVIT 12', amount: 20, currency: 'THB', originalAmount: 200, category: 'travel' },
+  const s = { settings: { bigTrip: { from: '2030-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [
+    { id: 'a', date: '2030-12-24', merchant: '12GO ASIA', amount: 300, currency: 'THB', originalAmount: 3000, category: 'travel' },
+    { id: 'b', date: '2030-12-27', merchant: '12GO ASIA', amount: -300, currency: 'THB', originalAmount: -3000, category: 'travel' },
+    { id: 'c', date: '2030-12-25', merchant: 'UNIQLO C FESTIVAL', amount: 200, currency: 'THB', originalAmount: 2000, category: 'travel' },
+    { id: 'd', date: '2030-12-25', merchant: '7 11 SUKHUMVIT 12', amount: 20, currency: 'THB', originalAmount: 200, category: 'travel' },
   ] };
   const t = H.bigTrip(s);
   assert.equal(t.total, 220);
   assert.equal(t.byCat.map(c => c.key + ':' + c.total).sort().join(','), 'food:20,move:0,other:200');
+});
+
+test('טיול גדול: תקציב יומי ופריסה של לינה על כמה ימים', () => {
+  const s = { settings: { bigTrip: { from: '2030-12-22', daily: 300 } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [
+    { id: 'h', date: '2030-12-22', merchant: 'LUB D HOSTEL', amount: 600, currency: 'THB', originalAmount: 6000, category: 'travel' },
+    { id: 'f', date: '2030-12-23', merchant: '7 11 SILOM', amount: 50, currency: 'THB', originalAmount: 500, category: 'travel' },
+  ] };
+  const hostel = H.bigTrip(s).list.find(x => x.name === 'LUB D HOSTEL');
+  s.settings.bigTrip.spread = { [hostel.id]: 3 };   // שלושה לילות
+  const t = H.bigTrip(s, '2030-12-23');
+  const byDay = Object.fromEntries(t.byDay.map(d => [d.date, d.amount]));
+  assert.equal(byDay['2030-12-22'], 200);
+  assert.equal(byDay['2030-12-23'], 250);
+  assert.equal(t.budget.todaySpent, 250);
+  assert.equal(t.budget.leftToday, 50);
+  assert.equal(t.budget.balance, 600 - 450);
+});
+
+test('טיול גדול: הוצאה מלפני היציאה, הוצאה ידנית עם חלק שלי, וחיוב בכרטיס שמחליף אותה', () => {
+  const bit = { id: 'b', date: '2030-11-28', merchant: 'העברה בBIT', amount: 300, currency: 'ILS', category: 'transfers' };
+  const s = { settings: { bigTrip: { from: '2030-12-22', manual: [
+    { id: 'm1', date: '2031-01-04', name: 'Airbnb', amount: 2400, share: 0.25, match: 'airbnb', cat: 'stay', spread: 7 },
+    { id: 'm2', date: '2030-11-21', name: 'טיסה', amount: 2300, cat: 'move', paid: true },
+    { id: 'm3', name: 'מקדמה למלון', amount: 300, cat: 'stay', txId: 'c|' + `${bit.date}|${H.merchantKey(bit.merchant)}|30000|` },
+  ] } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [bit] };
+  let t = H.bigTrip(s, '2030-12-07');
+  assert.equal(t.list.length, 3);   // ביט (העברה, אבל סומן לטיול), טיסה, Airbnb
+  assert.equal(t.list.find(x => x.id.startsWith('c|')).cat, 'stay');
+  // החברים החזירו 100 מתוך ה־300: נשאר 200
+  s.settings.bigTrip.manual[2].back = 100;
+  assert.equal(H.bigTrip(s, '2030-12-07').list.find(x => x.id.startsWith('c|')).amount, 200);
+  delete s.settings.bigTrip.manual[2].back;
+  assert.equal(t.list.find(x => x.id === 'm1').amount, 600);
+  assert.equal(t.total, 300 + 2300 + 600);
+  assert.equal(t.prepaid, 2600);
+  assert.equal(t.pending, 600);
+  // החיוב האמיתי מגיע ב־22.12: מחליף את הידנית, נשאר ¼ ונפרס על 7 ימים מ־4.1
+  s.transactions.push({ id: 'a', date: '2030-12-22', merchant: 'AIRBNB * HMQBZ', amount: 2400.4, currency: 'ILS', category: 'travel' });
+  t = H.bigTrip(s, '2031-01-11');
+  const air = t.list.filter(x => /airbnb/i.test(x.name));
+  assert.equal(air.length, 1);
+  assert.equal(air[0].amount, 600.1);
+  assert.equal(air[0].pending, undefined);
+  assert.equal(Object.fromEntries(t.byDay.map(d => [d.date, d.amount]))['2031-01-04'], Math.round(600.1 / 7 * 100) / 100);
+});
+
+test('טיול גדול: משיכות מזומן בכספומט בתאילנד, וכל כמה ימים מושכים', () => {
+  const s = { settings: { bigTrip: { from: '2030-12-22' } }, rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [
+    { id: 'a', date: '2030-12-23', merchant: 'KRUNGSRI ATM BANGKOK', amount: 550, currency: 'THB', originalAmount: 5220, category: 'travel' },
+    { id: 'b', date: '2030-12-27', merchant: 'KASIKORNBANK PAI', amount: 550, currency: 'THB', originalAmount: 5220, category: 'travel' },
+    { id: 'c', date: '2031-01-03', merchant: 'SCB ATM', amount: 300, currency: 'THB', originalAmount: 2720, category: 'travel' },
+    { id: 'd', date: '2030-12-24', merchant: '7 11 PAI', amount: 40, currency: 'THB', originalAmount: 400, category: 'travel' },
+  ] };
+  const c = H.bigTrip(s, '2031-01-05').cash;
+  assert.equal(c.count, 3);
+  assert.equal(c.total, 1400);
+  assert.equal(c.every, 6);        // 4 ו־7 ימים
+  assert.equal(c.lastAgo, 2);
+  assert.equal(c.list[0].gap, 7);  // החדשה ראשונה
+});
+
+test('טיול: מדינה שבחרת גוברת על מה שנקבע מראש', () => {
+  const s = { settings: { bigTrip: { from: '2031-03-22', country: { 'm-fly': 'כללי' },
+    manual: [{ id: 'm-fly', date: '2031-03-21', name: 'טיסה', amount: 2000, cat: 'move', country: 'תאילנד', paid: true }] } },
+    rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [] };
+  const t = H.bigTrip(s, '2031-03-25');
+  assert.equal(t.countryOf(t.list[0]), 'כללי');
+  assert.equal(t.byCountry.map(c => c.label).join(), 'כללי');
 });

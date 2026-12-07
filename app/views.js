@@ -381,9 +381,10 @@
     if (T.unset) return '';
     if (!T.started) return card('טיול גדול', `<div class="big num">עוד ${T.daysLeft} ימים</div><p class="small muted">יוצאים ב־${fmt.dayShort(T.from)}. מאותו יום כל הוצאה תיספר כאן, לפי מדינה ועל מה.</p><a class="link" href="#trip">לעמוד הטיול ←</a>`);
     const top = T.byCountry[0];
+    if (T.budget) return card('טיול גדול', `${tripBudget(T)}<a class="link" href="#trip">לעמוד הטיול ←</a>`);
     return card('טיול גדול', `<div class="muted small">הוצאתי עד עכשיו</div><div class="hero num">${moneyTxt(Math.round(T.total))}</div>
       <p class="small muted">${T.days} ימים · ${moneyTxt(T.perDay)} ליום${top ? ` · הכי הרבה ב${esc(top.label)}` : ''}</p>
-      ${tripRows(T.byCat.slice(0, 4), T.total)}<a class="link" href="#trip">לעמוד הטיול ←</a>`);
+      ${tripRows(T.byCat.slice(0, 4), T.total, 'cat')}<a class="link" href="#trip">לעמוד הטיול ←</a>`);
   }
 
   function emptyHome() {
@@ -905,28 +906,86 @@
   // =========================================================
   // טיול גדול: כמה הוצאתי, באיזו מדינה ועל מה (H.bigTrip)
   // =========================================================
-  function tripRows(rows, total) {
-    return `<ul class="trip-rows">${rows.map(r => `<li><div class="trip-row-h"><b>${esc(r.label)}</b><span class="num">${moneyTxt(Math.round(r.total))}</span></div>
+  function tripRows(rows, total, kind) {
+    const f = App.ui.tripF || {};
+    return `<ul class="trip-rows">${rows.map(r => `<li><button type="button" class="trip-row${f.k === kind && f.v === r.key ? ' on' : ''}" data-act="trip-filter" data-k="${kind}" data-v="${esc(r.key)}" aria-pressed="${f.k === kind && f.v === r.key}">
+      <div class="trip-row-h"><b>${r.flag ? `<span class="flag" aria-hidden="true">${r.flag}</span>` : ''}${esc(r.label)}</b><span class="num">${moneyTxt(Math.round(r.total))}</span></div>
       <div class="trip-bar"><i style="width:${total ? Math.max(2, Math.round(r.total / total * 100)) : 0}%"></i></div>
-      <span class="sub">${r.days} ימים · ${moneyTxt(r.perDay)} ליום · ${r.count} עסקאות</span></li>`).join('')}</ul>`;
+      <span class="sub">${r.days} ימים · ${moneyTxt(r.perDay)} ליום · ${r.count} עסקאות</span></button></li>`).join('')}</ul>`;
   }
+  // כרטיס התקציב (כמו "כמה בזבזתי"): כמה נשאר להיום, ומעל או מתחת לתקציב מאז היציאה
+  function tripBudget(T) {
+    const set = `<label class="small muted trip-daily">תקציב ליום ₪ <input type="number" min="0" step="50" inputmode="numeric" class="inp small num-in" data-act-change="trip-daily" value="${T.budget ? T.budget.daily : ''}" placeholder="למשל 250" aria-label="תקציב ליום בשקלים"></label>`;
+    const pre = T.prepaidTxt(T) ? `<span class="small muted">מזה ${T.prepaidTxt(T)}</span>` : '';
+    if (!T.budget) return `<div class="trip-hero"><div><div class="muted small">הוצאתי בטיול</div><div class="hero num">${moneyTxt(Math.round(T.total))}</div><span class="small muted">${T.started ? `${T.days} ימים · ${moneyTxt(T.perDay)} ליום` : `עוד ${T.daysLeft} ימים ליציאה`}</span><br>${pre}</div>${set}</div>`;
+    const b = T.budget, over = b.leftToday < 0;
+    return `<div class="trip-hero"><div><div class="muted small">${over ? 'עברת היום את התקציב ב־' : 'נשאר להיום'}</div><div class="hero num ${over ? 'neg' : ''}">${moneyTxt(Math.abs(b.leftToday))}</div>
+        <span class="small muted">היום הוצאת ${moneyTxt(Math.round(b.todaySpent))} מתוך ${moneyTxt(b.daily)}</span></div>
+      <div class="mini-stats"><div><span class="muted small">הוצאתי</span><b class="num">${moneyTxt(Math.round(T.total))}</b></div><div><span class="muted small">ליום בממוצע</span><b class="num">${moneyTxt(T.perDay)}</b></div>
+        <div><span class="muted small">מאז היציאה</span><b class="num ${b.balance < 0 ? 'neg' : 'pos'}">${b.balance < 0 ? 'מעל ב־' : 'חסכת '}${moneyTxt(Math.abs(b.balance))}</b></div></div>${pre}${set}</div>`;
+  }
+  // משיכות מזומן: כל כמה ימים מושכים, ומתי הייתה האחרונה
+  function tripCash(c) {
+    if (!c) return '';
+    const head = `${c.count} משיכות · ${moneyTxt(Math.round(c.total))}${c.every ? ` · בממוצע כל ${c.every} ימים` : ''} · האחרונה ${c.lastAgo ? `לפני ${c.lastAgo} ימים` : 'היום'}`;
+    return card('משיכות מזומן', `<p class="small muted">${head}</p><table class="ledger"><tbody>${c.list.map(x => `<tr><td class="nowrap muted small">${fmt.dayShort(x.date)}</td>
+      <td>${esc(x.name)}<span class="sub">${x.orig && x.cur !== 'ILS' ? `${nf2.format(x.orig)} ${x.cur}` : ''}${x.gap != null ? `${x.orig && x.cur !== 'ILS' ? ' · ' : ''}${x.gap} ימים אחרי הקודמת` : ''}</span></td>
+      <td class="amt num">${moneyTxt(x.amount)}</td></tr>`).join('')}</tbody></table>`);
+  }
+  const SPREADS = [1, 2, 3, 4, 5, 7, 10, 14, 30];
   function tripPage() {
-    const st = App.state, T = H.bigTrip(st);
+    const st = App.state, T = H.bigTrip(st), u = App.ui;
     if (T.unset) return `<div class="page-h"><div><h1>טיול גדול</h1></div></div>${card('', `<div class="empty-state"><h2>מתי יוצאים?</h2><p class="muted">בוחרים תאריך יציאה, ומאותו יום כל הוצאה באשראי נספרת לטיול, לפי מדינה ועל מה.</p><label class="small">תאריך יציאה <input type="date" class="inp small" data-act-change="trip-from"></label></div>`)}`;
     const dates = `<div class="trip-dates small muted"><label>מתאריך <input type="date" class="inp small" data-act-change="trip-from" value="${T.from}"></label>
       <label>עד <input type="date" class="inp small" data-act-change="trip-to" value="${T.to || ''}" aria-label="תאריך חזרה (אפשר להשאיר ריק)"></label></div>`;
     const head = `<div class="page-h"><div><h1>טיול גדול</h1><p class="muted">${T.started ? `מ־${fmt.dayShort(T.from)}${T.to ? ` עד ${fmt.dayShort(T.to)}` : ''}` : `יוצאים ב־${fmt.dayShort(T.from)}, עוד ${T.daysLeft} ימים`}</p></div>${dates}</div>`;
-    if (!T.list.length) return head + card('', `<div class="empty-state"><h2>${T.started ? 'עוד אין הוצאות מהטיול' : 'הטיול עוד לא התחיל'}</h2><p class="muted">כל הוצאה באשראי מתאריך היציאה תופיע כאן, לפי מדינה ולפי מה קנית. הוצאות קבועות שממשיכות בארץ (ביטוח לאומי, ביטוחים, חשבונות, מנויים) לא נספרות.</p></div>`);
-    const rows = T.list.map(x => `<tr class="tx"><td class="nowrap muted small">${fmt.dayShort(x.date)}</td>
-      <td><b>${esc(x.name)}</b><span class="sub">${esc(T.countryOf(x))} · ${esc(T.catLabel(x.cat))}${x.orig && x.cur !== 'ILS' ? ` · ${nf2.format(x.orig)} ${x.cur}` : ''}</span></td>
+    if (!T.list.length) return head + card('', `${tripBudget(T)}<div class="empty-state"><h2>${T.started ? 'עוד אין הוצאות מהטיול' : 'הטיול עוד לא התחיל'}</h2><p class="muted">כל הוצאה באשראי מתאריך היציאה תופיע כאן, לפי מדינה ולפי מה קנית. הוצאות קבועות שממשיכות בארץ (ביטוח לאומי, ביטוחים, חשבונות, מנויים) לא נספרות. אפשר כבר עכשיו לקבוע תקציב ליום.</p></div>`);
+    // גרף יומי: 30 הימים האחרונים של הטיול, עם קו התקציב
+    const days = T.byDay.slice(-30);
+    if (days.length > 1) mount(() => C.columns(document.getElementById('ch-trip'), days.map(d => ({ label: d.date.slice(8) + '.' + d.date.slice(5, 7), segs: [{ value: d.amount, color: T.budget && d.amount > T.budget.daily ? 'var(--neg)' : 'var(--accent)', tip: `${fmt.dayShort(d.date)}: ${moneyTxt(Math.round(d.amount))}` }] })),
+      { height: 200, fmtAxis: compact, maxBar: 18, aria: 'הוצאה בכל יום בטיול', ref: T.budget ? { value: T.budget.daily, label: 'תקציב' } : null }));
+    // סינון לפי מדינה או קטגוריה (לחיצה על השורה), וחיפוש
+    const f = u.tripF || {}, q = (u.tripQ || '').trim().toLowerCase();
+    const shown = T.list.filter(x => (!f.k || (f.k === 'cat' ? x.cat : T.countryOf(x)) === f.v) && (!q || (x.name + ' ' + x.note).toLowerCase().includes(q)));
+    // שם הכרטיס (למשל מוצ'ילר), כדי לראות מאיזה כרטיס שילמת
+    const cardName = id => { const a = (st.accounts || []).find(a => a.id === id); return a ? a.name : ''; };
+    const row = x => `<tr class="tx"><td class="nowrap muted small">${fmt.dayShort(x.date)}</td>
+      <td><b>${esc(x.name)}</b><span class="sub">${T.flagOf(x) ? T.flagOf(x) + ' ' : ''}${esc(T.countryOf(x))} · ${esc(T.catLabel(x.cat))}${x.card && cardName(x.card) ? ` · ${esc(cardName(x.card))}` : ''}${x.orig && x.cur !== 'ILS' ? ` · ${nf2.format(x.orig)} ${x.cur}` : ''}${x.spread > 1 ? ` · פרוס על ${x.spread} ימים` : ''}${T.extra(x)}</span>${x.note ? `<span class="trip-note">${esc(x.note)}</span>` : ''}</td>
       <td class="amt num">${moneyTxt(x.amount)}</td>
-      <td class="amt"><button class="x" data-act="trip-out" data-id="${esc(x.id)}" title="לא שייך לטיול" aria-label="לא שייך לטיול">×</button></td></tr>`).join('');
+      <td class="amt nowrap trip-act"><button class="btn small quiet" data-act="trip-edit" data-id="${esc(x.id)}" aria-label="לסדר: ${esc(x.name)}">לסדר</button></td></tr>`;
+    // שלוש קבוצות: מה שעוד יחויב, מה שהוצאת בטיול, ומה ששילמת לפני היציאה (טיסות, ביטוח, מקדמות)
+    const groups = [['עוד יחויב', shown.filter(x => x.pending)], ['בטיול', shown.filter(x => !x.pending && (x.paid || x.date) >= T.from)], ['לפני היציאה', shown.filter(x => !x.pending && (x.paid || x.date) < T.from)]];
+    const rows = groups.filter(g => g[1].length).map(([h, l]) => `<tr class="head"><td colspan="2">${h}</td><td class="amt num">${moneyTxt(Math.round(l.reduce((a, x) => a + x.amount, 0)))}</td><td></td></tr>${l.map(row).join('')}`).join('');
+    const filterChip = f.k ? `<button class="chip on" data-act="trip-filter" data-k="${f.k}" data-v="${esc(f.v)}">${esc(f.k === 'cat' ? T.catLabel(f.v) : f.v)} ✕</button>` : '';
     return head + `
-      ${card('', `<div class="trip-hero"><div><div class="muted small">הוצאתי בטיול</div><div class="hero num">${moneyTxt(Math.round(T.total))}</div></div>
-        <div class="mini-stats"><div><span class="muted small">ימים</span><b class="num">${T.days}</b></div><div><span class="muted small">ליום</span><b class="num">${moneyTxt(T.perDay)}</b></div></div></div>`)}
-      <div class="grid two">${card('לפי מדינה', tripRows(T.byCountry, T.total))}${card('על מה', tripRows(T.byCat, T.total))}</div>
-      ${card(`כל ההוצאות <span class="count">${T.list.length}</span>`, `<table class="ledger"><tbody>${rows}</tbody></table><p class="small muted" style="margin-top:8px">× מוציא עסקה מהטיול. הקטגוריה לפי שם בית העסק; אם טעינו, משנים קטגוריה בעמוד האשראי.</p>`)}`;
+      ${card('', tripBudget(T))}
+      ${tripCash(T.cash)}
+      ${days.length > 1 ? card('כל יום', `<div id="ch-trip" class="chart-host" style="min-height:200px"></div>`) : ''}
+      <div class="grid two">${card('לפי מדינה', tripRows(T.byCountry, T.total, 'country'))}${card('על מה', tripRows(T.byCat, T.total, 'cat'))}</div>
+      ${card(`ההוצאות <span class="count">${shown.length}</span>`, `<div class="trip-tools"><input type="search" class="inp small" data-act-change="trip-q" value="${esc(u.tripQ || '')}" placeholder="חיפוש בית עסק או פתק" aria-label="חיפוש">${filterChip}</div>
+        ${shown.length ? `<table class="ledger trip-ledger"><tbody>${rows}</tbody></table>` : `<p class="muted">אין הוצאות שמתאימות לסינון.${f.k || q ? ' <button class="link" data-act="trip-clear">לנקות סינון</button>' : ''}</p>`}
+        <p class="small muted" style="margin-top:8px">× מוציא עסקה מהטיול. "ימים" פורס הוצאה (לינה, רכב) על כמה ימים. הקטגוריה לפי שם בית העסק; אם טעינו, משנים קטגוריה בעמוד האשראי.</p>`,
+        { tools: '<button class="btn small" data-act="trip-csv">ייצוא ל־CSV</button>' })}`;
   }
 
-  window.HonViews = { home, trip: tripPage, flow, accounts, update, coach, bank, spending, recurring, settings, importDialog };
+  // חלון "לסדר" להוצאה אחת בטיול: מדינה, על מה, מה זה, ולכמה ימים
+  function tripEdit(id) {
+    const T = H.bigTrip(App.state), x = T.list.find(x => x.id === id);
+    if (!x) return '';
+    const cur = T.countryOf(x), names = Object.keys(T.flags);
+    if (!names.includes(cur)) names.unshift(cur);
+    const opt = (v, l, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(l)}</option>`;
+    return `<form class="trip-edit" data-id="${esc(id)}">
+      <h2>${esc(x.name)}</h2>
+      <p class="muted small">${fmt.dayShort(x.date)} · <b class="num">${moneyTxt(x.amount)}</b>${T.extra(x)}</p>
+      <label class="field">לאיזו מדינה<select class="inp boxed" name="country">${names.map(n => opt(n, (T.flags[n] ? T.flags[n] + ' ' : '') + (n === 'כללי' ? 'כללי (לא מדינה מסוימת, למשל טיסה מהארץ)' : n), n === cur)).join('')}</select></label>
+      <label class="field">על מה<select class="inp boxed" name="cat">${Object.entries(T.cats).map(([k, l]) => opt(k, l, k === x.cat)).join('')}</select></label>
+      <label class="field">מה זה <span class="muted small">(לא חובה)</span><input class="inp boxed" name="note" maxlength="200" value="${esc(x.note || '')}" placeholder="למשל: מלון בפאי, ארוחה עם החבר׳ה"></label>
+      <label class="field">לכמה ימים ההוצאה הזו<select class="inp boxed" name="spread">${[...new Set([...SPREADS, x.spread])].sort((a, b) => a - b).map(n => opt(n, n === 1 ? 'יום אחד (רגיל)' : n + ' ימים', x.spread === n)).join('')}</select>
+        <span class="muted small">למלון או לרכב: בחרת 7, והסכום מתחלק על 7 ימים בתקציב היומי ובגרף, במקום להיראות כמו יום ענק.</span></label>
+      <div class="dlg-actions"><button class="btn primary" type="submit">שמירה</button><button class="btn quiet" type="button" data-act="trip-out" data-id="${esc(id)}">לא שייך לטיול</button></div>
+    </form>`;
+  }
+
+  window.HonViews = { tripEdit, home, trip: tripPage, flow, accounts, update, coach, bank, spending, recurring, settings, importDialog };
 })();

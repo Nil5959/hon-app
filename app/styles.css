@@ -761,3 +761,30 @@ h1 .info { width: 20px; height: 20px; font-size: 12px; }
 .trip-bar { height: 6px; border-radius: 3px; background: var(--field); margin: 6px 0 4px; overflow: hidden; }
 .trip-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .trip-rows .sub { display: block; }
+.flag { margin-inline-end: 6px; font-weight: 400; }
+.trip-row { all: unset; display: block; width: 100%; cursor: pointer; border-radius: 10px; padding: 6px 8px; margin: -6px -8px; box-sizing: content-box; }
+.trip-row:hover { background: var(--field); }
+.trip-row:focus-visible { outline: 2px solid var(--accent); }
+.trip-row.on { background: var(--field); }
+.trip-daily { display: inline-flex; align-items: center; gap: 6px; }
+.trip-daily input { width: 90px; }
+.trip-act .inp { width: auto; }   /* .inp ברוחב 100% גלש מחוץ לכרטיס */
+.trip-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.trip-tools input[type=search] { max-width: 260px; }
+.trip-note { display: inline-block; font-size: 12px; color: var(--ink); background: var(--field); border-radius: 6px; padding: 2px 6px; margin-top: 3px; }   /* לא fit-content: בטבלה הוא מנע מהעמודה להתכווץ */
+/* חלון "לסדר" בטיול */
+.trip-edit { display: grid; gap: 14px; width: min(440px, 86vw); }
+.trip-edit h2 { margin: 0; }
+.trip-edit .field { display: grid; gap: 6px; }
+.trip-edit .field .small { line-height: 1.4; }
+@media (max-width: 640px) {
+  /* בטלפון כל הוצאה היא כרטיס: השם ברוחב מלא, ומתחת התאריך, הסכום ו"לסדר" */
+  .trip-ledger tr.tx { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "name name name" "date amt act"; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .trip-ledger tr.tx td { padding: 0; border: 0; }
+  .trip-ledger tr.tx td:nth-child(1) { grid-area: date; }
+  .trip-ledger tr.tx td:nth-child(2) { grid-area: name; }
+  .trip-ledger tr.tx td:nth-child(3) { grid-area: amt; text-align: start; font-weight: 600; }
+  .trip-ledger tr.tx td:nth-child(4) { grid-area: act; }
+  .trip-ledger tr.head { display: flex; justify-content: space-between; }
+  .trip-act .btn { min-height: 40px; min-width: 64px; }
+}

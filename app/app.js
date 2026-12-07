@@ -153,6 +153,21 @@
     });
   }
   document.addEventListener('submit', async e => {
+    const te = e.target.closest('form.trip-edit');
+    if (te) {   // "לסדר" בטיול: מדינה, על מה, מה זה, לכמה ימים
+      e.preventDefault();
+      const id = te.dataset.id, v = n => te.elements[n].value, T = H.bigTrip(App.state), x = T.list.find(x => x.id === id);
+      const bt = App.state.settings.bigTrip = Object.assign({}, App.state.settings.bigTrip);
+      const put = (k, val, def) => { bt[k] = Object.assign({}, bt[k]); if (val && val !== def) bt[k][id] = val; else delete bt[k][id]; };
+      if (x) {
+        // שומרים רק מה ששונה ממה שהתוכנה ניחשה (אחרת בחירה ישנה "נתקעת" גם כשהכלל משתנה)
+        if (v('country') !== T.countryOf(x) || (bt.country || {})[id]) put('country', v('country'), null);
+        if (v('cat') !== x.cat || (bt.cat || {})[id]) put('cat', v('cat'), null);
+      }
+      put('notes', v('note').trim().slice(0, 200), '');
+      const n = +v('spread'); bt.spread = Object.assign({}, bt.spread); if (n > 1) bt.spread[id] = n; else delete bt.spread[id];
+      App.save(); App.closeDialog(); render(); App.toast('נשמר'); return;
+    }
     const otp = e.target.closest('[data-form="otp"]');
     if (otp) {
       e.preventDefault();
@@ -534,8 +549,20 @@
     switch (act) {
       case 'pull': startPull(); break;
       case 'pull-force': startPull(null, false, true); break;
+      case 'trip-filter': { const f = App.ui.tripF || {}; App.ui.tripF = f.k === b.dataset.k && f.v === b.dataset.v ? null : { k: b.dataset.k, v: b.dataset.v }; render(); break; }
+      case 'trip-clear': App.ui.tripF = null; App.ui.tripQ = ''; render(); break;
+      case 'trip-edit': App.openDialog(window.HonViews.tripEdit(b.dataset.id)); break;
+      case 'trip-csv': {
+        const T = H.bigTrip(App.state), q = x => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`;
+        const csv = '\ufeff' + [['תאריך', 'בית עסק', 'מדינה', 'קטגוריה', 'סכום בש"ח', 'סכום מקורי', 'מטבע', 'ימים', 'פתק'].map(q).join(',')]
+          .concat(T.list.map(x => [x.date, x.name, T.countryOf(x), T.catLabel(x.cat), x.amount, x.orig || '', x.cur, x.spread, x.note].map(q).join(','))).join('\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `טיול-גדול-${H.today()}.csv`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); break;
+      }
       case 'trip-out': {
         const S = App.state; S.bigTripOut = S.bigTripOut || [];
+        if (dlg.open) dlg.close();
         S.bigTripOut.push(b.dataset.id); App.save(); render();
         App.toast('הוצא מהטיול', { undo: () => { S.bigTripOut = S.bigTripOut.filter(x => x !== b.dataset.id); App.save(); render(); } });
         break;
@@ -669,6 +696,13 @@
       }).catch(err => App.toast('הטעינה נכשלה: ' + err.message));
       return;
     }
+    if (t.dataset.actChange === 'trip-q') { App.ui.tripQ = t.value; render(); return; }
+    if (t.dataset.actChange === 'trip-daily' || t.dataset.actChange === 'trip-spread') {
+      const S = App.state.settings, bt = S.bigTrip = Object.assign({}, S.bigTrip), n = Math.round(+t.value || 0);
+      if (t.dataset.actChange === 'trip-daily') bt.daily = n > 0 ? n : null;
+      else { bt.spread = Object.assign({}, bt.spread); if (n > 1) bt.spread[t.dataset.id] = n; else delete bt.spread[t.dataset.id]; }
+      App.save(); render(); return;
+    }
     if (t.dataset.actChange === 'trip-from' || t.dataset.actChange === 'trip-to') {
       const S = App.state.settings, bt = S.bigTrip = Object.assign({}, S.bigTrip);
       if (t.value && t.value < '2020') return;   // באמצע הקלדה (כרום שולח change על "0002-12-23")
@@ -760,7 +794,7 @@
   });
 
   // ---------- ניווט ----------
-  const route = () => { const r = location.hash.slice(1); return window.HonViews[r] && r !== 'importDialog' ? r : 'home'; };
+  const route = () => { const r = location.hash.slice(1); return window.HonViews[r] && r !== 'importDialog' && r !== 'tripEdit' ? r : 'home'; };
   const go = r => { if (location.hash === '#' + r) render(); else location.hash = '#' + r; };
   function renderSide() {
     const n = H.analyze(App.state).toReview.length;

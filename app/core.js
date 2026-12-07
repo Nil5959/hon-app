@@ -887,12 +887,15 @@
   // המדינה לפי המטבע של העסקה. הקטגוריה לפי שם בית העסק (בחו"ל אין לנו כללים, אז מילים כמו hotel / grab / 7-eleven)
   const TRIP_FROM = null;   // export-friends.sh מחליף ל־null: אצל חברים אין טיול עד שבוחרים תאריך
   const COUNTRY = { THB: 'תאילנד', VND: 'וייטנאם', LAK: 'לאוס', KHR: 'קמבודיה', MYR: 'מלזיה', IDR: 'אינדונזיה', PHP: 'פיליפינים', SGD: 'סינגפור', JPY: 'יפן', KRW: 'קוריאה', CNY: 'סין', HKD: 'הונג קונג', TWD: 'טייוואן', INR: 'הודו', LKR: 'סרי לנקה', NPR: 'נפאל', MMK: 'מיאנמר', AUD: 'אוסטרליה', NZD: 'ניו זילנד', EUR: 'אירופה', GBP: 'בריטניה', USD: 'בדולרים', ILS: 'בשקלים' };
+  // דגל לכל מדינה (לפי השם שמוצג). "כללי" = מה ששייך לכל הטיול: טיסה הלוך, ביטוח
+  const FLAG = { 'תאילנד': '🇹🇭', 'וייטנאם': '🇻🇳', 'לאוס': '🇱🇦', 'קמבודיה': '🇰🇭', 'מלזיה': '🇲🇾', 'אינדונזיה': '🇮🇩', 'פיליפינים': '🇵🇭', 'סינגפור': '🇸🇬', 'יפן': '🇯🇵', 'קוריאה': '🇰🇷', 'סין': '🇨🇳', 'הונג קונג': '🇭🇰', 'טייוואן': '🇹🇼', 'הודו': '🇮🇳', 'סרי לנקה': '🇱🇰', 'נפאל': '🇳🇵', 'מיאנמר': '🇲🇲', 'אוסטרליה': '🇦🇺', 'ניו זילנד': '🇳🇿', 'אירופה': '🇪🇺', 'בריטניה': '🇬🇧', 'כללי': '✈️' };
   const TRIP_CATS = [
+    // ראשון: משיכה מכספומט בתאילנד מופיעה בשם הבנק (Krungsri, Kasikorn, SCB...), ובלי זה הייתה נופלת ל"אחר"
+    { key: 'cash', label: 'מזומן', re: /atm|cash|משיכ|כספומט|krungsri|kasikorn|kbank|\bscb\b|\bktb\b|krung ?thai|bangkok bank|\bbbl\b|\baeon\b|\bgsb\b|\bttb\b/i },
     { key: 'stay', label: 'לינה', re: /hotel|hostel|resort|booking|agoda|airbnb|guest ?house|villa|\binn\b|lodge|bungalow|מלון|אכסני/i },
     { key: 'move', label: 'טיסות ותחבורה', re: /grab|bolt|uber|taxi|air(ways|lines|asia)?\b|vietjet|nok ?air|thai smile|bangkok air|\bbus\b|train|ferry|12go|ptt|petrol|shell|scooter|motorbike|rent|טיס|מונית|אל על/i },
     { key: 'food', label: 'אוכל ושתייה', re: /7[ -]?(11|eleven)|\bmcd|family ?mart|restaurant|cafe|coffee|\bbar\b|food|kitchen|market|makro|tops|big ?c|lotus|starbucks|mcdonald|kfc|burger|pizza|wolt|foodpanda|lineman/i },
     { key: 'fun', label: 'פעילויות', re: /tour|div(e|ing)|muay|massag|\bspa\b|theme park|water park|national park|ticket|klook|getyourguide|temple|museum|island|snorkel|club/i },
-    { key: 'cash', label: 'מזומן', re: /atm|cash|משיכ|כספומט/i },
     { key: 'sim', label: 'סים ואינטרנט', re: /esim|airalo|\bais\b|dtac|truemove|sim/i },
   ];
   // travel לא מופה: כל עסקה במט"ח מסווגת travel, ובלי מילה מתאימה היא צריכה ליפול ל"אחר", לא ל"תחבורה"
@@ -904,21 +907,35 @@
     const hit = TRIP_CATS.find(c => c.re.test(t.merchant || t.desc || ''));
     return hit ? hit.key : TRIP_FROM_CAT[t.category] || 'other';
   };
-  const TRIP_LABEL = Object.assign({ shop: 'קניות', other: 'אחר' }, ...TRIP_CATS.map(c => ({ [c.key]: c.label })));
-  function bigTrip(state) {
-    const cfg = state.settings.bigTrip || {}, from = cfg.from || TRIP_FROM, to = cfg.to || null, now = today();
+  const TRIP_LABEL = Object.assign({ shop: 'קניות', ins: 'ביטוח', other: 'אחר' }, ...TRIP_CATS.map(c => ({ [c.key]: c.label })));
+  function bigTrip(state, now = today()) {   // now: לבדיקות
+    const cfg = state.settings.bigTrip || {}, from = cfg.from || TRIP_FROM, to = cfg.to || null;
     if (!from) return { unset: true, list: [], byCountry: [], byCat: [], total: 0, days: 0, perDay: 0 };
     // קבועים שהתוכנה מזהה (analyze) או שסימנת, ותשלומים: ממשיכים בארץ, לא חלק מהטיול
     const out = new Set(state.bigTripOut || []), yes = new Set([...(state.yesRecurring || []), ...analyze(state).recurringKeys]);
     const inRange = d => d >= from && (!to || d <= to);
-    const list = [];
+    // הוצאות של הטיול שלא נספרות לבד (מלפני היציאה, העברה בביט, או שעוד לא חויבו):
+    // manual = {id, date, name, amount, cat, country, share, back, txId, match, paid, note, spread}.
+    // back: כמה החברים החזירו לך (כשקנית לכולם)
+    // txId: עסקה מסוימת בכרטיס. match: עסקה שתגיע, ששמה מכיל את המילה והסכום זהה. כשהיא בכרטיס, היא מחליפה את הידנית (בלי לספור פעמיים).
+    // share: החלק שלך כשמתחלקים עם חברים (¼ = 0.25)
+    const manual = (cfg.manual || []).filter(m => m && m.id && +m.amount), hit = new Set();
+    const list = [], push = (x, m) => {
+      const sh = m && +m.share > 0 && +m.share <= 1 ? +m.share : 1, back = m && +m.back > 0 ? +m.back : 0;
+      if (m) Object.assign(x, { full: x.amount, share: sh, back, amount: Math.round((x.amount * sh - back) * 100) / 100, date: m.date || x.date, name: m.name || x.name, cat: m.cat || x.cat, country: m.country, defNote: m.note, defSpread: m.spread });
+      list.push(x);
+    };
     for (const t of state.transactions) {
       // מפתח קבוע (תאריך, בית עסק, סכום, כרטיס): ה־id משתנה בכל בנייה מחדש (בטלפון), אז × לא היה נשמר שם
       const id = 'c|' + txKey(t);
-      if (!inRange(t.date) || !t.amount || out.has(id)) continue;   // החזר (סכום שלילי) מקזז
-      if (TRIP_FIXED.has(t.category) || yes.has(merchantKey(t.merchant)) || t.installment) continue;
-      list.push({ id, date: t.date, name: t.merchant, amount: t.amount, cur: t.currency || 'ILS', orig: t.originalAmount, cat: tripCatOf(t, state.rules), src: 'card' });
+      if (!t.amount || out.has(id)) continue;   // החזר (סכום שלילי) מקזז
+      const m = manual.find(m => !hit.has(m.id) && (m.txId ? m.txId === id : m.match && (t.merchant || '').toLowerCase().includes(String(m.match).toLowerCase()) && Math.abs(t.amount - m.amount) < 1));
+      if (m) hit.add(m.id);
+      else if ((!inRange(t.date) || TRIP_FIXED.has(t.category) || yes.has(merchantKey(t.merchant)) || t.installment)) continue;
+      push({ id, date: t.date, name: t.merchant, amount: t.amount, cur: t.currency || 'ILS', orig: t.originalAmount, cat: tripCatOf(t, state.rules), src: 'card', card: t.card, paid: t.date }, m);
     }
+    for (const m of manual) if (!hit.has(m.id) && !out.has(m.id))
+      push({ id: m.id, date: m.date || from, name: m.name, amount: +m.amount, cur: 'ILS', cat: m.cat || 'other', src: 'manual', pending: !m.paid }, m);   // paid: שולם בדרך שלא נמשכת (למשל כרטיס של חבר)
     // מזומן בחו"ל מהעו"ש (משיכה מכספומט בחו"ל, עמלת משיכה)
     for (const b of state.bankTx || []) {
       const id = bankTxId(b);
@@ -930,15 +947,42 @@
     const total = sum(list.map(x => x.amount));
     const started = now >= from, end = to && to < now ? to : now;
     const days = started ? Math.max(0, daysBetween(from, end) + 1) : 0;
+    // כמו "כמה בזבזתי": פתק לכל הוצאה, ופריסה של הוצאה על כמה ימים (לינה, השכרת רכב), כדי שהיום שבו שילמת לא ייראה כמו פיצוץ
+    const spread = cfg.spread || {}, notes = cfg.notes || {}, cmap = cfg.country || {}, kmap = cfg.cat || {};
+    const byDate = {}, plus = (d, n) => { const x = d8(d); x.setDate(x.getDate() + n); return iso(x); };   // בלי 864e5: שעון קיץ מזיז יום
+    for (const x of list) {
+      if (cmap[x.id]) x.country = cmap[x.id];   // מדינה שבחרת להוצאה (גובר על המטבע)
+      if (kmap[x.id]) x.cat = kmap[x.id];
+      x.note = notes[x.id] || x.defNote || ''; x.spread = Math.max(1, Math.min(60, +spread[x.id] || +x.defSpread || 1));
+      for (let i = 0; i < x.spread; i++) { const d = plus(x.date, i); byDate[d] = (byDate[d] || 0) + x.amount / x.spread; }
+    }
+    const countryOf = x => x.country || COUNTRY[x.cur] || x.cur;
+    const before = list.filter(x => !x.pending && (x.paid || x.date) < from),   // לפי יום התשלום: מקדמה לחודש שלפני היציאה, גם אם היא נפרסת על ימי הטיול
+          pending = list.filter(x => x.pending);
+    const byDay = [];
+    if (started) for (let d = from; d <= end; d = plus(d, 1)) byDay.push({ date: d, amount: Math.round((byDate[d] || 0) * 100) / 100 });
+    const spentToDate = sum(byDay.map(x => x.amount));
+    // תקציב יומי: כמה נשאר להיום, וכמה אתה מעל או מתחת לתקציב עד היום (כולל היום)
+    const daily = +cfg.daily || 0, todaySpent = Math.round((byDate[now] || 0) * 100) / 100;
+    const budget = daily ? { daily, todaySpent, leftToday: Math.round(daily - todaySpent), balance: Math.round(daily * days - spentToDate) } : null;
     const group = key => {
       const m = {};
       for (const x of list) { const k = key(x), g = m[k] = m[k] || { key: k, total: 0, count: 0, dates: new Set() }; g.total += x.amount; g.count++; g.dates.add(x.date); }
       return Object.values(m).map(g => ({ key: g.key, total: Math.round(g.total * 100) / 100, count: g.count, days: g.dates.size, perDay: Math.round(g.total / g.dates.size) })).sort((a, b) => b.total - a.total);
     };
-    return { from, to, started, daysLeft: started ? 0 : daysBetween(now, from), days, total, perDay: days ? Math.round(total / days) : 0, list,
-      byCountry: group(x => COUNTRY[x.cur] || x.cur).map(g => Object.assign(g, { label: g.key })),
+    // שורת הסבר להוצאה: החלק שלך מתוך הסכום המלא, ומה שעוד לא חויב
+    const extra = x => (x.share < 1 ? ` · החלק שלי 1/${Math.round(1 / x.share)} מתוך ${moneyTxt(x.full)}` : '') + (x.back ? ` · שילמת ${moneyTxt(x.full)}, החברים החזירו ${moneyTxt(x.back)}` : '') + (x.pending ? ' · עוד לא חויב' : x.paid && x.paid < x.date ? ` · שולם ב־${fmt.dayShort(x.paid)}` : '');
+    const prepaidTxt = l => [l.prepaid && `${moneyTxt(Math.round(l.prepaid))} שולם לפני היציאה`, l.pending && `${moneyTxt(Math.round(l.pending))} עוד יחויב`].filter(Boolean).join(' · ');
+    // משיכות מזומן: כמה, כמה בסך הכל, וכל כמה ימים מושכים (מזומן לא נכנס לשום מקום אחר, אז אין ספירה כפולה)
+    const atm = list.filter(x => x.cat === 'cash' && x.amount > 0).sort((a, b) => a.date.localeCompare(b.date));
+    const gaps = atm.slice(1).map((x, i) => daysBetween(atm[i].date, x.date));
+    const cash = atm.length ? { count: atm.length, total: sum(atm.map(x => x.amount)), every: gaps.length ? Math.round(sum(gaps) / gaps.length) : null,
+      lastAgo: daysBetween(atm[atm.length - 1].date, now), list: atm.map((x, i) => Object.assign({}, x, { gap: i ? gaps[i - 1] : null })).reverse() } : null;
+    return { cash, extra, prepaidTxt, from, to, started, prepaid: sum(before.map(x => x.amount)), pending: sum(pending.map(x => x.amount)), daysLeft: started ? 0 : daysBetween(now, from), days, total, perDay: days ? Math.round(spentToDate / days) : 0, list, byDay, budget,
+      byCountry: group(countryOf).map(g => Object.assign(g, { label: g.key, flag: FLAG[g.key] || '' })),
+      flagOf: x => FLAG[countryOf(x)] || '',
       byCat: group(x => x.cat).map(g => Object.assign(g, { label: TRIP_LABEL[g.key] || g.key })),
-      countryOf: x => COUNTRY[x.cur] || x.cur, catLabel: k => TRIP_LABEL[k] || k };
+      countryOf, catLabel: k => TRIP_LABEL[k] || k, flags: FLAG, cats: TRIP_LABEL };
   }
 
   window.Hon = {
