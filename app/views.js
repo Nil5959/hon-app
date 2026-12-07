@@ -962,9 +962,11 @@
 
   function tripCash(c) {
     if (!c) return '';
-    const head = `${c.count} משיכות · ${moneyTxt(Math.round(c.total))}${c.every ? ` · בממוצע כל ${c.every} ימים` : ''} · האחרונה ${c.lastAgo ? `לפני ${c.lastAgo} ימים` : 'היום'}`;
-    return card('משיכות מזומן', `<p class="small muted">${head}</p><table class="ledger"><tbody>${c.list.map(x => `<tr><td class="nowrap muted small">${fmt.dayShort(x.date)}</td>
-      <td>${esc(x.name)}<span class="sub">${x.orig && x.cur !== 'ILS' ? `${nf2.format(x.orig)} ${x.cur}` : ''}${x.gap != null ? `${x.orig && x.cur !== 'ILS' ? ' · ' : ''}${x.gap} ימים אחרי הקודמת` : ''}</span></td>
+    const head = `${c.count} משיכות · ${moneyTxt(Math.round(c.total))}${c.every ? ` · בממוצע כל ${c.every} ימים` : ''} · האחרונה ${c.lastAgo ? `לפני ${c.lastAgo} ימים` : 'היום'}${c.fees ? ` · עמלות ${moneyTxt(Math.round(c.fees))}` : ''}`;
+    // כמה משכת בכל מדינה, ובכמה שקלים יצא כל מטבע (השער כולל את עמלת הכספומט והכרטיס)
+    const by = c.byCountry.length > 1 || (c.byCountry[0] && c.byCountry[0].orig) ? `<ul class="trip-rows">${c.byCountry.map(g => `<li class="cash-c"><b>${g.flag} ${esc(g.country)}</b> <span class="muted small">${g.count} משיכות${g.orig ? ` · ${nf2.format(Math.round(g.orig))} ${g.cur}` : ''}</span><span class="num">${moneyTxt(Math.round(g.total))}</span></li>`).join('')}</ul>` : '';
+    return card('משיכות מזומן', `<p class="small muted">${head}</p>${by}<table class="ledger"><tbody>${c.list.map(x => `<tr><td class="nowrap muted small">${fmt.dayShort(x.date)}</td>
+      <td>${x.flag} ${esc(x.country)}<span class="sub">${x.orig && x.cur !== 'ILS' ? `${nf2.format(x.orig)} ${x.cur}${x.rate ? ` · ${moneyTxt(Math.round(x.rate * 1000) / 1000)} ל־1` : ''}` : esc(x.name)}${x.gap != null ? ` · ${x.gap} ימים אחרי הקודמת` : ''}</span></td>
       <td class="amt num">${moneyTxt(x.amount)}</td></tr>`).join('')}</tbody></table>`);
   }
   const SPREADS = [1, 2, 3, 4, 5, 7, 10, 14, 30];

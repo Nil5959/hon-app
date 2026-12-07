@@ -992,9 +992,16 @@
     const extra = x => (x.share < 1 ? ` · החלק שלי 1/${Math.round(1 / x.share)} מתוך ${moneyTxt(x.full)}` : '') + (x.back ? ` · שילמת ${moneyTxt(x.full)}, החברים החזירו ${moneyTxt(x.back)}` : '') + (x.pending ? ' · עוד לא חויב' : x.paid && x.paid < x.date ? ` · שולם ב־${fmt.dayShort(x.paid)}` : '');
     const prepaidTxt = l => [l.prepaid && `${moneyTxt(Math.round(l.prepaid))} שולם לפני היציאה`, l.pending && `${moneyTxt(Math.round(l.pending))} עוד יחויב`].filter(Boolean).join(' · ');
     // משיכות מזומן: כמה, כמה בסך הכל, וכל כמה ימים מושכים (מזומן לא נכנס לשום מקום אחר, אז אין ספירה כפולה)
-    const atm = list.filter(x => x.cat === 'cash' && x.amount > 0).sort((a, b) => a.date.localeCompare(b.date));
+    // עמלה (שורה נפרדת של הבנק או הכרטיס) נספרת בנפרד, לא כמשיכה
+    const isFee = x => /עמל|fee|commission/i.test(x.name || '');
+    const fees = sum(list.filter(x => x.cat === 'cash' && x.amount > 0 && isFee(x)).map(x => x.amount));
+    const atm = list.filter(x => x.cat === 'cash' && x.amount > 0 && !isFee(x)).sort((a, b) => a.date.localeCompare(b.date))
+      // באיזו מדינה (לפי המטבע, או לפי המסלול), ובכמה יצא כל באט/דונג (כולל עמלות שבתוך הסכום)
+      .map(x => Object.assign({}, x, { country: countryOf(x), flag: FLAG[countryOf(x)] || '', rate: x.orig && x.cur !== 'ILS' ? x.amount / x.orig : null }));
     const gaps = atm.slice(1).map((x, i) => daysBetween(atm[i].date, x.date));
-    const cash = atm.length ? { count: atm.length, total: sum(atm.map(x => x.amount)), every: gaps.length ? Math.round(sum(gaps) / gaps.length) : null,
+    const cashBy = {};
+    for (const x of atm) { const g = cashBy[x.country] = cashBy[x.country] || { country: x.country, flag: x.flag, count: 0, total: 0, orig: 0, cur: x.cur }; g.count++; g.total += x.amount; g.orig += x.orig || 0; }
+    const cash = atm.length ? { fees, byCountry: Object.values(cashBy), count: atm.length, total: sum(atm.map(x => x.amount)), every: gaps.length ? Math.round(sum(gaps) / gaps.length) : null,
       lastAgo: daysBetween(atm[atm.length - 1].date, now), list: atm.map((x, i) => Object.assign({}, x, { gap: i ? gaps[i - 1] : null })).reverse() } : null;
     // לא בטוח אם שייך: עסקה בשקלים מבית עסק שלא נראה כמו טיול, בזמן הטיול. נספרת, אבל שואלים (עד שעונים)
     const ask = list.filter(x => x.src === 'card' && x.cur === 'ILS' && x.cat === 'other' && inRange(x.date) && !sure[x.id] && !x.defNote && !cmap[x.id] && !kmap[x.id])

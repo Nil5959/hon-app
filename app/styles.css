@@ -801,3 +801,5 @@ h1 .info { width: 20px; height: 20px; font-size: 12px; }
 .ask li:last-child { border-bottom: 0; }
 .ask .sub { display: block; }
 .perk-h { font-size: 22px; margin-bottom: 6px; }
+.cash-c { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; }
+.cash-c .num { margin-inline-start: auto; font-weight: 600; }

@@ -215,3 +215,15 @@ test('טיול: תשלום במזומן לא נספר פעמיים עם המשי
   assert.equal(t.total, 1000);   // המשיכה כוללת את המלון
   assert.equal(t.cash.total, 1000);
 });
+
+test('טיול: משיכה לפי מדינה, שער, ועמלה בנפרד', () => {
+  const s = { settings: { bigTrip: { from: '2031-03-22', legs: [{ country: 'וייטנאם', from: '2031-03-25' }] } }, rules: {}, yesRecurring: [], bigTripOut: [], transactions: [
+    { id: 'a', date: '2031-03-23', merchant: 'KRUNGSRI ATM', amount: 1100, currency: 'THB', originalAmount: 10220, category: 'travel' },
+    { id: 'b', date: '2031-03-23', merchant: 'עמלת משיכת מזומן', amount: 15, currency: 'ILS', category: 'travel' }],
+    bankTx: [{ date: '2031-03-26', desc: 'משיכת מזומן חו"ל', amount: -400 }] };
+  const c = H.bigTrip(s, '2031-03-27').cash;
+  assert.equal(c.count, 2);
+  assert.equal(c.fees, 15);
+  assert.equal(c.byCountry.map(g => g.country).join(), 'תאילנד,וייטנאם');
+  assert.ok(Math.abs(c.list.find(x => x.cur === 'THB').rate - 1100 / 10220) < 1e-9);
+});
