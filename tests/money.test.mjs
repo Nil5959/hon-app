@@ -205,3 +205,13 @@ test('הטבה בהלוואה: רק שקלים בכרטיס של הבנק, בח�
   assert.equal(p.done, false);
   assert.equal(p.daysLeft, 11);
 });
+
+test('טיול: תשלום במזומן לא נספר פעמיים עם המשיכה', () => {
+  const s = { settings: { bigTrip: { from: '2031-03-22', manual: [{ id: 'm-h', date: '2031-03-23', name: 'מלון', amount: 250, cat: 'stay', paid: true, cash: true }] } },
+    rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [] };
+  assert.equal(H.bigTrip(s, '2031-03-24').total, 250);   // עוד לא משכת: המלון נספר
+  s.transactions.push({ id: 'a', date: '2031-03-23', merchant: 'KRUNGSRI ATM', amount: 1000, currency: 'THB', originalAmount: 10000, category: 'travel' });
+  const t = H.bigTrip(s, '2031-03-24');
+  assert.equal(t.total, 1000);   // המשיכה כוללת את המלון
+  assert.equal(t.cash.total, 1000);
+});

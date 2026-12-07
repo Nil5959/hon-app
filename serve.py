@@ -190,7 +190,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                              'cat': str(m.get('cat') or '')[:20], 'country': str(m.get('country') or '')[:40] or None,
                                              'back': m.get('back') if isinstance(m.get('back'), (int, float)) and 0 < m.get('back') < 1_000_000 else None,
                                              'share': m.get('share') if isinstance(m.get('share'), (int, float)) and 0 < m.get('share') <= 1 else 1,
-                                             'match': str(m.get('match') or '')[:60] or None, 'txId': str(m.get('txId') or '')[:200] or None, 'paid': m.get('paid') is True, 'note': str(m.get('note') or '')[:200],
+                                             'match': str(m.get('match') or '')[:60] or None, 'txId': str(m.get('txId') or '')[:200] or None, 'paid': m.get('paid') is True, 'cash': m.get('cash') is True, 'note': str(m.get('note') or '')[:200],
                                              'spread': int(m.get('spread')) if isinstance(m.get('spread'), (int, float)) and 1 <= m.get('spread') <= 60 else 1}
                                             for m in (bt.get('manual') if isinstance(bt.get('manual'), list) else [])[:200] if isinstance(m, dict) and m.get('id')]} if isinstance(bt := data.get('bigTrip'), dict) else None,
                      # תנאי ההטבה בהלוואה: באיזה כרטיס, וכמה בחודש

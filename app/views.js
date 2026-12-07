@@ -987,7 +987,7 @@
     const row = x => `<tr class="tx"><td class="nowrap muted small">${fmt.dayShort(x.date)}</td>
       <td><b>${esc(x.name)}</b><span class="sub">${T.flagOf(x) ? T.flagOf(x) + ' ' : ''}${esc(T.countryOf(x))} · ${esc(T.catLabel(x.cat))}${x.card && cardName(x.card) ? ` · ${esc(cardName(x.card))}` : ''}${x.orig && x.cur !== 'ILS' ? ` · ${nf2.format(x.orig)} ${x.cur}` : ''}${x.spread > 1 ? ` · פרוס על ${x.spread} ימים` : ''}${T.extra(x)}</span>${x.note ? `<span class="trip-note">${esc(x.note)}</span>` : ''}</td>
       <td class="amt num">${moneyTxt(x.amount)}</td>
-      <td class="amt nowrap trip-act"><button class="btn small quiet" data-act="trip-edit" data-id="${esc(x.id)}" aria-label="לסדר: ${esc(x.name)}">לסדר</button></td></tr>`;
+      <td class="amt nowrap trip-act">${x.src === 'calc' ? '' : `<button class="btn small quiet" data-act="trip-edit" data-id="${esc(x.id)}" aria-label="לסדר: ${esc(x.name)}">לסדר</button>`}</td></tr>`;
     // שלוש קבוצות: מה שעוד יחויב, מה שהוצאת בטיול, ומה ששילמת לפני היציאה (טיסות, ביטוח, מקדמות)
     const groups = [['עוד יחויב', shown.filter(x => x.pending)], ['בטיול', shown.filter(x => !x.pending && (x.paid || x.date) >= T.from)], ['לפני היציאה', shown.filter(x => !x.pending && (x.paid || x.date) < T.from)]];
     const rows = groups.filter(g => g[1].length).map(([h, l]) => `<tr class="head"><td colspan="2">${h}</td><td class="amt num">${moneyTxt(Math.round(l.reduce((a, x) => a + x.amount, 0)))}</td><td></td></tr>${l.map(row).join('')}`).join('');

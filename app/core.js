@@ -915,7 +915,7 @@
     const out = new Set(state.bigTripOut || []), yes = new Set([...(state.yesRecurring || []), ...analyze(state).recurringKeys]);
     const inRange = d => d >= from && (!to || d <= to);
     // הוצאות של הטיול שלא נספרות לבד (מלפני היציאה, העברה בביט, או שעוד לא חויבו):
-    // manual = {id, date, name, amount, cat, country, share, back, txId, match, paid, note, spread}.
+    // manual = {id, date, name, amount, cat, country, share, back, txId, match, paid, cash, note, spread}. cash: שולם במזומן שנמשך בטיול
     // back: כמה החברים החזירו לך (כשקנית לכולם)
     // txId: עסקה מסוימת בכרטיס. match: עסקה שתגיע, ששמה מכיל את המילה והסכום זהה. כשהיא בכרטיס, היא מחליפה את הידנית (בלי לספור פעמיים).
     // share: החלק שלך כשמתחלקים עם חברים (¼ = 0.25)
@@ -951,6 +951,12 @@
       const x = { id, date: b.date, name: b.desc, amount: -b.amount, cur: 'ILS', cat: 'other', src: 'bank' };
       if (sure[id]) list.push(x); else bankAsk.push(x);
     }
+    // שולם במזומן (manual.cash): המזומן כבר נספר במשיכה מהכספומט. מורידים מהמזומן את מה שכבר שולם ממנו,
+    // עד כמה שנמשך עד עכשיו, כדי שלא ייספר פעמיים (לפני שמשכת, ההוצאה נספרת לבד)
+    const fromCash = sum(manual.filter(m => m.cash && m.paid && (m.date || from) <= now).map(m => list.find(x => x.id === m.id)?.amount || 0));
+    const atmSoFar = sum(list.filter(x => x.cat === 'cash' && x.amount > 0 && x.date <= now).map(x => x.amount));
+    const offset = Math.min(fromCash, atmSoFar);
+    if (offset > 0) list.push({ id: 'cash-offset', date: now, name: 'מזה שולם במזומן על הוצאות שרשומות כאן', amount: -Math.round(offset * 100) / 100, cur: 'ILS', cat: 'cash', src: 'calc' });
     list.sort((a, b) => b.date.localeCompare(a.date));
     const total = sum(list.map(x => x.amount));
     const started = now >= from, end = to && to < now ? to : now;
