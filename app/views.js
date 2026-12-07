@@ -379,6 +379,7 @@
   function tripHomeCard(st) {
     const T = H.bigTrip(st);
     if (T.unset) return '';
+    if (T.pot) return tripPot(T, st, true);
     if (!T.started) return card('טיול גדול', `<div class="big num">עוד ${T.daysLeft} ימים</div><p class="small muted">יוצאים ב־${fmt.dayShort(T.from)}. מאותו יום כל הוצאה תיספר כאן, לפי מדינה ועל מה.</p><a class="link" href="#trip">לעמוד הטיול ←</a>`);
     const top = T.byCountry[0];
     if (T.budget) return card('טיול גדול', `${tripBudget(T)}<a class="link" href="#trip">לעמוד הטיול ←</a>`);
@@ -925,6 +926,18 @@
         <div><span class="muted small">מאז היציאה</span><b class="num ${b.balance < 0 ? 'neg' : 'pos'}">${b.balance < 0 ? 'מעל ב־' : 'חסכת '}${moneyTxt(Math.abs(b.balance))}</b></div></div>${pre}${set}</div>`;
   }
   // משיכות מזומן: כל כמה ימים מושכים, ומתי הייתה האחרונה
+  // מד: כמה מהכסף של הטיול (הקרן הכספית) כבר הוצא
+  function tripPot(T, st, home) {
+    const P = T.pot;
+    if (!P) return '';
+    const a = (st.accounts || []).find(a => a.id === P.acc), name = a ? a.name : 'הקרן';
+    return card(`${home ? 'טיול גדול' : 'הכסף לטיול'} ${info(`כל ה${name} מיועדת לטיול. הסכום הוא היתרה ${T.started ? 'ביום היציאה' : 'האחרונה'} (${fmt.dayShort(P.at)}). ההוצאות כוללות את מה ששולם לפני היציאה.`)}`,
+      `<div class="pot"><div><span class="muted small">נשאר</span><div class="hero num ${P.left < 0 ? 'neg' : ''}">${moneyTxt(Math.round(P.left))}</div></div>
+        <div class="pot-r small muted">הוצאתי <b class="num">${moneyTxt(Math.round(P.spent))}</b> מתוך <b class="num">${moneyTxt(Math.round(P.total))}</b></div></div>
+      <div class="pot-bar" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(P.pct)}" aria-label="כמה מהכסף לטיול הוצא"><i style="width:${Math.max(1, P.pct).toFixed(1)}%"></i></div>
+      <p class="small muted">${P.pct.toFixed(1)}% הוצא${T.started && T.perDay ? ` · בקצב של ${moneyTxt(T.perDay)} ליום, הכסף מספיק לעוד ${Math.max(0, Math.floor(P.left / T.perDay))} ימים` : ''}</p>${home ? '<a class="link" href="#trip">לעמוד הטיול ←</a>' : ''}`);
+  }
+
   // הטבת הריבית בהלוואה: כמה הוצאת החודש בכרטיס של הבנק (בשקלים), מתוך 2,000
   function perkCard(st, short) {
     const P = H.loanPerk(st);
@@ -996,6 +1009,7 @@
     const filterChip = f.k ? `<button class="chip on" data-act="trip-filter" data-k="${f.k}" data-v="${esc(f.v)}">${esc(f.k === 'cat' ? T.catLabel(f.v) : f.v)} ✕</button>` : '';
     return head + `
       ${tripAsk(T)}
+      ${tripPot(T, st)}
       ${card('', tripBudget(T))}
       ${perkCard(st)}
       ${tripLegs(T)}

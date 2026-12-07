@@ -1014,7 +1014,15 @@
       return { country: l.country, flag: FLAG[l.country] || '', from: l.from, to: end, planned, been, spent, perDay: been ? Math.round(spent / been) : 0,
         now: now >= l.from && (!end || now <= end), next: now < l.from };
     });
-    return { ask, legs: legRows, cash, extra, prepaidTxt, from, to, started, prepaid: sum(before.map(x => x.amount)), pending: sum(pending.map(x => x.amount)), daysLeft: started ? 0 : daysBetween(now, from), days, total, perDay: days ? Math.round(spentToDate / days) : 0, list, byDay, budget,
+    // הכסף של הטיול: חשבון שכולו לטיול (אצל המשתמש הקרן הכספית). הסכום = היתרה ביום היציאה (לפני שמתחילים למשוך ממנה),
+    // ולפני היציאה היתרה האחרונה. pot = {total, spent, left, pct}
+    let pot = null;
+    if (cfg.fund) {
+      const snaps = (state.snapshots || []).filter(x => x.values && x.values[cfg.fund] != null).sort((a, b) => a.date.localeCompare(b.date));
+      const at = snaps.filter(x => x.date <= from).pop() || snaps[snaps.length - 1];
+      if (at) { const t = Math.abs(at.values[cfg.fund]); pot = { acc: cfg.fund, total: t, at: at.date, spent: total, left: t - total, pct: t ? Math.min(100, total / t * 100) : 0 }; }
+    }
+    return { pot, ask, legs: legRows, cash, extra, prepaidTxt, from, to, started, prepaid: sum(before.map(x => x.amount)), pending: sum(pending.map(x => x.amount)), daysLeft: started ? 0 : daysBetween(now, from), days, total, perDay: days ? Math.round(spentToDate / days) : 0, list, byDay, budget,
       byCountry: group(countryOf).map(g => Object.assign(g, { label: g.key, flag: FLAG[g.key] || '' })),
       flagOf: x => FLAG[countryOf(x)] || '',
       byCat: group(x => x.cat).map(g => Object.assign(g, { label: TRIP_LABEL[g.key] || g.key })),

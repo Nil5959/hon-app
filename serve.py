@@ -174,6 +174,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                      'trip': {'name': str(trip.get('name', ''))[:60], 'amount': trip.get('amount') if isinstance(trip.get('amount'), (int, float)) else 0, 'date': str(trip.get('date', ''))[:10]} if trip else None,
                      # הטיול הגדול: תאריכים, ועסקאות שהוצאו ממנו (מפתח קבוע, כדי שיתאים גם בטלפון)
                      'bigTrip': {'from': str(bt.get('from') or '')[:10], 'to': str(bt.get('to'))[:10] if bt.get('to') else None,
+                                 'fund': str(bt.get('fund'))[:60] if bt.get('fund') else None,   # חשבון שכולו לטיול (הקרן הכספית)
                                  'daily': bt.get('daily') if isinstance(bt.get('daily'), (int, float)) and 0 < bt.get('daily') < 100_000 else None,
                                  'spread': {str(k)[:200]: int(v) for k, v in list((bt.get('spread') if isinstance(bt.get('spread'), dict) else {}).items())[:2000] if isinstance(v, (int, float)) and 1 < v <= 60},
                                  'notes': {str(k)[:200]: str(v)[:200] for k, v in list((bt.get('notes') if isinstance(bt.get('notes'), dict) else {}).items())[:2000]},

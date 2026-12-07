@@ -479,6 +479,9 @@
   const dlg = document.getElementById('dlg'), dlgBody = document.getElementById('dlg-body');
   App.openDialog = html => { dlgBody.innerHTML = html; if (!dlg.open) dlg.showModal(); };
   App.closeDialog = () => { if (dlg.open) dlg.close(); };
+  // דשבורד פתוח בשתי לשוניות: לשונית ישנה שמרה את הנתונים הישנים שלה מעל מה ששינית בלשונית אחרת (7.12: המסלול וההטבה נמחקו).
+  // כשלשונית אחרת שומרת, טוענים מחדש את מה שנשמר, כדי שכל הלשוניות יהיו עם אותם נתונים
+  window.addEventListener('storage', e => { if (e.key === H.KEY && e.newValue) { App.state = H.load(); render(); } });
   dlg.addEventListener('click', e => { if (e.target === dlg) App.closeDialog(); });
   let toastT;
   // הודעה קצרה. עם undo: כפתור "ביטול" שמחזיר את הפעולה, וההודעה נשארת קצת יותר

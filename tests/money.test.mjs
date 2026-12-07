@@ -227,3 +227,13 @@ test('טיול: משיכה לפי מדינה, שער, ועמלה בנפרד', ()
   assert.equal(c.byCountry.map(g => g.country).join(), 'תאילנד,וייטנאם');
   assert.ok(Math.abs(c.list.find(x => x.cur === 'THB').rate - 1100 / 10220) < 1e-9);
 });
+
+test('טיול: הכסף לטיול לפי יתרת הקרן ביום היציאה', () => {
+  const s = { settings: { bigTrip: { from: '2031-03-22', fund: 'mmf', manual: [{ id: 'm1', date: '2031-03-21', name: 'טיסה', amount: 3000, cat: 'move', paid: true }] } },
+    rules: {}, yesRecurring: [], bigTripOut: [], bankTx: [], transactions: [],
+    snapshots: [{ date: '2031-03-20', values: { mmf: 80000 } }, { date: '2031-03-25', values: { mmf: 60000 } }] };
+  const p = H.bigTrip(s, '2031-03-26').pot;
+  assert.equal(p.total, 80000);   // לא 60,000: מה שנמשך מהקרן בטיול לא מקטין את הסכום
+  assert.equal(p.left, 77000);
+  assert.ok(Math.abs(p.pct - 3.75) < 1e-9);
+});

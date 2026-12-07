@@ -803,3 +803,8 @@ h1 .info { width: 20px; height: 20px; font-size: 12px; }
 .perk-h { font-size: 22px; margin-bottom: 6px; }
 .cash-c { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; }
 .cash-c .num { margin-inline-start: auto; font-weight: 600; }
+/* מד הכסף לטיול */
+.pot { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pot-r { text-align: end; }
+.pot-bar { height: 14px; border-radius: 7px; background: var(--field); overflow: hidden; margin: 12px 0 6px; }
+.pot-bar i { display: block; height: 100%; background: var(--accent); border-radius: 7px; }
