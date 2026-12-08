@@ -967,11 +967,15 @@
     const legs = (cfg.legs || []).filter(l => l && l.country && l.from).sort((a, b) => a.from.localeCompare(b.from));
     const legOf = d => legs.find(l => d >= l.from && (!l.to || d <= l.to));
     const byDate = {}, plus = (d, n) => { const x = d8(d); x.setDate(x.getDate() + n); return iso(x); };   // בלי 864e5: שעון קיץ מזיז יום
+    // מזומן (משיכה, מזומן שהבאת מהבית, Western Union) נגמר עד שמגיע מזומן חדש: נפרס מהיום שקיבלת עד יום לפני המזומן הבא (האחרון: עד היום)
+    const isFee = x => /עמל|fee|commission/i.test(x.name || '');
+    const cashIn = list.filter(x => x.cat === 'cash' && x.amount > 0 && !isFee(x)).sort((a, b) => a.date.localeCompare(b.date)), autoSpread = {};
+    cashIn.forEach((x, i) => { const nx = cashIn[i + 1]; autoSpread[x.id] = nx ? daysBetween(x.date, nx.date) : x.date <= end ? daysBetween(x.date, end) + 1 : 1; });
     for (const x of list) {
       if (cmap[x.id]) x.country = cmap[x.id];   // מדינה שבחרת להוצאה (גובר על המטבע)
       else if (!x.country && (!COUNTRY[x.cur] || x.cur === 'ILS' || x.cur === 'USD')) { const l = legOf(x.date); if (l) x.country = l.country; }
       if (kmap[x.id]) x.cat = kmap[x.id];
-      x.note = notes[x.id] || x.defNote || ''; x.spread = Math.max(1, Math.min(60, +spread[x.id] || +x.defSpread || 1));
+      x.note = notes[x.id] || x.defNote || ''; x.spread = Math.max(1, Math.min(60, +spread[x.id] || +x.defSpread || autoSpread[x.id] || 1));
       for (let i = 0; i < x.spread; i++) { const d = plus(x.date, i); byDate[d] = (byDate[d] || 0) + x.amount / x.spread; }
     }
     const countryOf = x => x.country || COUNTRY[x.cur] || x.cur;
@@ -993,7 +997,6 @@
     const prepaidTxt = l => [l.prepaid && `${moneyTxt(Math.round(l.prepaid))} שולם לפני היציאה`, l.pending && `${moneyTxt(Math.round(l.pending))} עוד יחויב`].filter(Boolean).join(' · ');
     // משיכות מזומן: כמה, כמה בסך הכל, וכל כמה ימים מושכים (מזומן לא נכנס לשום מקום אחר, אז אין ספירה כפולה)
     // עמלה (שורה נפרדת של הבנק או הכרטיס) נספרת בנפרד, לא כמשיכה
-    const isFee = x => /עמל|fee|commission/i.test(x.name || '');
     const fees = sum(list.filter(x => x.cat === 'cash' && x.amount > 0 && isFee(x)).map(x => x.amount));
     const atm = list.filter(x => x.cat === 'cash' && x.amount > 0 && !isFee(x)).sort((a, b) => a.date.localeCompare(b.date))
       // באיזו מדינה (לפי המטבע, או לפי המסלול), ובכמה יצא כל באט/דונג (כולל עמלות שבתוך הסכום)

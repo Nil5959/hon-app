@@ -237,3 +237,15 @@ test('טיול: הכסף לטיול לפי יתרת הקרן ביום היציא
   assert.equal(p.left, 77000);
   assert.ok(Math.abs(p.pct - 3.75) < 1e-9);
 });
+
+test('טיול: מזומן מהבית נפרס עד המשיכה הבאה, והמשיכה האחרונה עד היום', () => {
+  const s = { settings: { bigTrip: { from: '2031-03-22', manual: [{ id: 'm-cash-home', date: '2031-03-22', name: 'מזומן מהבית', amount: 8000, cat: 'cash', country: 'תאילנד', paid: true }] } },
+    transactions: [{ id: 'a', date: '2031-03-26', merchant: 'ATM KRUNGSRI', amount: 1000, currency: 'THB', originalAmount: 10000, card: 'x' }], bankTx: [], snapshots: [], rules: {} };
+  const t = H.bigTrip(s, '2031-03-28');
+  const by = Object.fromEntries(t.byDay.map(d => [d.date, d.amount]));
+  assert.equal(by['2031-03-22'], 2000);
+  assert.equal(by['2031-03-25'], 2000);
+  assert.equal(by['2031-03-26'], 333.33);
+  assert.equal(t.cash.total, 9000);
+  assert.equal(t.cash.byCountry.length, 1);
+});
